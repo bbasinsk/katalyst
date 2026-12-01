@@ -65,6 +65,7 @@ class PatchTest {
         ::Doc,
     )
     private val docPatchSchema = docSchema.patchSchema()
+    private val sparse = JsonEncodingConfig(explicitNulls = false, omitDefaults = true)
 
     private fun Random.note() = Note(listOf("a", "b").random(this), listOf(null, "x", "y").random(this))
     private fun Random.item(id: String) = Item(id, listOf("alpha", "beta").random(this), nextInt(2))
@@ -124,6 +125,7 @@ class PatchTest {
             assertEquals(Patch.Keep, docSchema.diff(before, before))
             assertEquals(PatchResult.Applied(before), docSchema.applyPatch(Patch.Keep, before))
             assertEquals(Validation.Valid(patch), docPatchSchema.decodeFromJsonString(docPatchSchema.encodeToJsonString(patch)))
+            assertEquals(Validation.Valid(patch), docPatchSchema.decodeFromJsonString(docPatchSchema.encodeToJsonString(patch, sparse)))
         }
         assertTrue(seen.containsAll(listOf("Fields", "Items", "Case", "Set", "SetNull")), "generated $seen")
     }
@@ -283,6 +285,27 @@ class PatchTest {
         assertEquals(
             PatchResult.Applied(report.copy(scale = null)),
             reportSchema.applyPatch(reportPatch("scale" to """{"op":"set","value":null}"""), report),
+        )
+    }
+
+    private fun decodeReportPatch(fields: String): Validation<InvalidJson, Patch<Report>> =
+        reportPatchSchema.decodeFromJsonString("""{"op":"edit","fields":{$fields}}""")
+
+    @Test
+    fun `a field patch left out or written as null keeps the field`() {
+        val expected = Validation.Valid(Patch.Fields<Report>(mapOf("items" to Patch.Items(listOf(Item("i2", "Beta", 1)), emptyList()))))
+        val items = """"items":{"op":"edit","upserts":[{"id":"i2","name":"Beta","count":1}],"removals":[]}"""
+
+        assertEquals(expected, decodeReportPatch(items))
+        assertEquals(expected, decodeReportPatch("""$items,"title":null,"scale":null,"members":null,"priority":null"""))
+    }
+
+    @Test
+    fun `explicit keep keeps a field and set null stays distinct from keep`() {
+        assertEquals(Validation.Valid(Patch.Fields<Report>(emptyMap())), decodeReportPatch(""""scale":{"op":"keep"}"""))
+        assertEquals(
+            Validation.Valid(Patch.Fields<Report>(mapOf("scale" to Patch.Set(null)))),
+            decodeReportPatch(""""scale":{"op":"set","value":null}"""),
         )
     }
 
