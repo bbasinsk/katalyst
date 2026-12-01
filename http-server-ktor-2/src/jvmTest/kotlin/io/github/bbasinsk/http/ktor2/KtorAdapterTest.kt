@@ -1,7 +1,6 @@
 package io.github.bbasinsk.http.ktor2
 
 import io.github.bbasinsk.http.Http
-import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
 import io.ktor.client.request.get
@@ -37,7 +36,7 @@ class KtorAdapterTest {
             endpoints {
                 handle(api) {
                     handledRequests++
-                    Response.success("accepted")
+                    success("accepted")
                 }
             }
         }
@@ -100,7 +99,7 @@ class KtorAdapterTest {
 
         application {
             endpoints {
-                handle(api) { request -> Response.success(request.params) }
+                handle(api) { request -> success(request.params) }
             }
         }
 

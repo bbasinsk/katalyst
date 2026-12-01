@@ -5,7 +5,6 @@ package io.github.bbasinsk.http.ktor3
 import io.github.bbasinsk.http.ContentType
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpEndpointGroup
-import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.openapi.Info
 import io.github.bbasinsk.http.openapi.OpenapiDocs
 import io.github.bbasinsk.http.openapi.Server
@@ -70,10 +69,10 @@ fun main() {
             personEndpoints(domainService)
             sseEndpoints()
 
-            handle(openApiFile) { _ -> Response.success(docs.specJson(apis())) }
-            handle(swaggerUi)   { _ -> Response.success(docs.swaggerHtml()) }
-            handle(redocUi)     { _ -> Response.success(docs.redocHtml()) }
-            handle(stoplightUi) { _ -> Response.success(docs.stoplightHtml()) }
+            handle(openApiFile) { _ -> success(docs.specJson(apis())) }
+            handle(swaggerUi)   { _ -> success(docs.swaggerHtml()) }
+            handle(redocUi)     { _ -> success(docs.redocHtml()) }
+            handle(stoplightUi) { _ -> success(docs.stoplightHtml()) }
         }
     }.start(wait = true)
 }
@@ -95,7 +94,7 @@ object SSEEndpoints : HttpEndpointGroup("SSE") {
 
 fun HttpEndpoints.sseEndpoints() {
     handle(SSEEndpoints.longLivedStream) {
-        Response.streamingSuccessData(flow {
+        streamingSuccessData(flow {
             var count = 0L
             while (currentCoroutineContext().isActive) {
                 emit(HeartbeatEvent(count++, System.currentTimeMillis()))

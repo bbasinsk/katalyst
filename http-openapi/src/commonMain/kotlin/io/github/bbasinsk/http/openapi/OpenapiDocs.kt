@@ -24,8 +24,8 @@ import io.github.bbasinsk.http.renderPath
  *
  * endpoints {
  *     // ... user endpoints ...
- *     handle(openApiFile) { _ -> Response.success(docs.specJson(apis())) }
- *     handle(swaggerUi)   { _ -> Response.success(docs.swaggerHtml()) }
+ *     handle(openApiFile) { _ -> success(docs.specJson(apis())) }
+ *     handle(swaggerUi)   { _ -> success(docs.swaggerHtml()) }
  * }
  * ```
  *

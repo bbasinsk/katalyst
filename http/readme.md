@@ -160,6 +160,22 @@ val uploadImage = Http.post { Root / "image" }
 
 Available content types are defined in `ContentType` — `Json`, `Plain`, `Html`, `Avro`, `MultipartFormData`, `FormUrlEncoded`, `EventStream`, and the `ContentType.Image` family (`Jpeg`, `Png`, `Gif`, `Webp`).
 
+## Handler Responses
+
+A handler returns its response with `success(value)` or `error(value)`. These functions take the endpoint's output and error types. If a value has the wrong type, the compiler reports it at the argument:
+
+```kotlin
+val findPerson = Http.get { Root / "person" / param("id") { string() } }
+    .output { status(Ok) { json { personSchema } } }
+    .error { status(NotFound) { plain { int() } } }
+
+handle(findPerson) { request ->
+    success("Ada") // Argument type mismatch: actual type is 'String', but 'Person' was expected.
+}
+```
+
+For an `empty()` output or error, call `success()` or `error()` with no argument. To throw an exception from a handler, call `kotlin.error(message)`. A bare `error(message)` takes the endpoint's error type.
+
 ## Authentication
 
 Katalyst provides type-safe authentication with phantom types to ensure compile-time safety between your auth schema and validator.
@@ -235,7 +251,7 @@ val api = Http.get { Root / "profile" }
 // Single handler validates whichever token was found
 handle(api, authHandler) { request ->
     val user: User = request.auth
-    Response.success(user)
+    success(user)
 }
 ```
 
@@ -281,9 +297,9 @@ val api = Http.get { Root / "content" }
 handle(api, authHandler) { request ->
     val user: User? = request.auth
     if (user != null) {
-        Response.success(personalizedContent(user))
+        success(personalizedContent(user))
     } else {
-        Response.success(publicContent())
+        success(publicContent())
     }
 }
 ```
@@ -366,11 +382,11 @@ val streamApi = Http.get { Root / "events" }
 
 ### Returning Streaming Responses
 
-Use `Response.streamingSuccessData()` for simple data streams:
+Use `streamingSuccessData()` for simple data streams:
 
 ```kotlin
 handle(streamApi) {
-    Response.streamingSuccessData(flow {
+    streamingSuccessData(flow {
         repeat(10) { i ->
             emit(Message("Event $i", System.currentTimeMillis()))
             delay(1000)
@@ -379,11 +395,11 @@ handle(streamApi) {
 }
 ```
 
-For full control over SSE fields, use `Response.streamingSuccess()` with `SSEEvent`:
+For full control over SSE fields, use `streamingSuccess()` with `SSEEvent`:
 
 ```kotlin
 handle(streamApi) {
-    Response.streamingSuccess(flow {
+    streamingSuccess(flow {
         emit(SSEEvent.data(Message("Hello", System.currentTimeMillis())))
         emit(SSEEvent.typed("update", Message("Update", System.currentTimeMillis())))
     })
@@ -415,7 +431,7 @@ SSEEvent(
 
 ### Error Handling
 
-**Structured errors:** Use `Response.streamingError()` to send typed error events:
+**Structured errors:** Use `streamingError()` to send typed error events:
 
 ```kotlin
 val api = Http.get { Root / "stream" }
@@ -423,7 +439,7 @@ val api = Http.get { Root / "stream" }
     .error { sse(Ok) { json { errorSchema } } }
 
 handle(api) {
-    Response.streamingError(flow {
+    streamingError(flow {
         emit(SSEEvent.typed("error", ErrorInfo(500, "Service unavailable")))
     })
 }
@@ -440,7 +456,7 @@ handle(api) {
 Prevent proxy/load balancer timeouts with periodic keepalive events:
 
 ```kotlin
-Response.streamingSuccess(flow {
+streamingSuccess(flow {
     while (isActive) {
         val data = pollForUpdates()
         if (data != null) {
@@ -458,7 +474,7 @@ Response.streamingSuccess(flow {
 Include event IDs so clients can resume from where they left off:
 
 ```kotlin
-Response.streamingSuccess(flow {
+streamingSuccess(flow {
     var eventId = 0
     dataSource.collect { data ->
         emit(SSEEvent(
@@ -485,7 +501,7 @@ emit(SSEEvent(data = "connected", retry = 3000L))
 SSE connections can remain open for extended periods. For sensitive data, validate authorization periodically:
 
 ```kotlin
-Response.streamingSuccess(flow {
+streamingSuccess(flow {
     while (isActive) {
         // Re-validate auth before sending sensitive data
         if (!authService.isSessionValid(sessionId)) {
@@ -502,7 +518,7 @@ Response.streamingSuccess(flow {
 Kotlin Flow provides natural backpressure. For rate limiting:
 
 ```kotlin
-Response.streamingSuccessData(
+streamingSuccessData(
     dataSource
         .buffer(capacity = 100) // Buffer up to 100 items
         .sample(100)            // Sample every 100ms for high-frequency sources
@@ -520,7 +536,7 @@ val api = Http.get { Root / "log" }
     .output { sse(Ok) { plain { string() } } }
 
 handle(api) {
-    Response.streamingSuccessData(flow {
+    streamingSuccessData(flow {
         emit("Log line 1")
         emit("Log line 2")
     })
@@ -542,9 +558,9 @@ val api = Http.get { Root / "data" }
 
 handle(api) {
     if (shouldStream) {
-        Response.streamingSuccessData(dataFlow)
+        streamingSuccessData(dataFlow)
     } else {
-        Response.success(singleResult)
+        success(singleResult)
     }
 }
 ```

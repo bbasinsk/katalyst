@@ -102,9 +102,7 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
     }
 
     return@interceptor try {
-        val response = with(endpoint) {
-            Response.handle(Request(path, input, auth, call))
-        }
+        val response = endpoint.respond(Request(path, input, auth, call))
 
         when (response) {
             is Response.CompletionError -> call.respondSchema(endpoint.api.error, response.value)

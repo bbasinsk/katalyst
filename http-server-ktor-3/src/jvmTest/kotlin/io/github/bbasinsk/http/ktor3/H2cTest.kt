@@ -1,7 +1,6 @@
 package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.Http
-import io.github.bbasinsk.http.Response
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
@@ -24,7 +23,7 @@ class H2cTest {
         }) {
             endpoints {
                 handle(api) {
-                    Response.success("OK")
+                    success("OK")
                 }
             }
         }.start(wait = false)

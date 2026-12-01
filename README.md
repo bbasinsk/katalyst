@@ -125,7 +125,7 @@ val streamApi = Http.get { Root / "events" }
 
 // In your server setup:
 handle(streamApi) {
-    Response.streamingSuccessData(flow {
+    streamingSuccessData(flow {
         repeat(10) { i ->
             emit(Message("Event $i", System.currentTimeMillis()))
             delay(1000)

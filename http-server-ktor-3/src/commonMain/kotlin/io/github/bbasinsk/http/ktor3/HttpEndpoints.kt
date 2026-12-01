@@ -5,6 +5,7 @@ import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpEndpoint
 import io.github.bbasinsk.http.Request
 import io.github.bbasinsk.http.Response
+import io.github.bbasinsk.http.ResponseScope
 import io.github.bbasinsk.http.optional
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.RoutingRoot
@@ -23,7 +24,7 @@ data class HttpEndpoints(
     @KtorDsl
     fun <Path, Input, Error, Output> handle(
         api: Http<Path, Input, Error, Output, Unit>,
-        handler: suspend Response.Companion.(request: Request<Path, Input, Unit, RoutingCall>) -> Response<Error, Output>
+        handler: suspend ResponseScope<Error, Output>.(request: Request<Path, Input, Unit, RoutingCall>) -> Response<Error, Output>
     ): HttpEndpoint<Path, Input, Error, Output, Unit, RoutingCall> =
         HttpEndpoint(
             api = api.tag(*tags.toTypedArray()),
@@ -39,7 +40,7 @@ data class HttpEndpoints(
     fun <Path, Input, Error, Output, Auth> handle(
         api: Http<Path, Input, Error, Output, Auth>,
         authHandler: AuthHandler<Auth>,
-        handler: suspend Response.Companion.(request: Request<Path, Input, Auth, RoutingCall>) -> Response<Error, Output>
+        handler: suspend ResponseScope<Error, Output>.(request: Request<Path, Input, Auth, RoutingCall>) -> Response<Error, Output>
     ): HttpEndpoint<Path, Input, Error, Output, Auth, RoutingCall> =
         HttpEndpoint(
             api = api.tag(*tags.toTypedArray()),
@@ -55,7 +56,7 @@ data class HttpEndpoints(
     fun <Path, Input, Error, Output, Auth> handle(
         api: Http<Path, Input, Error, Output, Auth?>,
         authHandler: AuthHandler<Auth>,
-        handler: suspend Response.Companion.(request: Request<Path, Input, Auth?, RoutingCall>) -> Response<Error, Output>
+        handler: suspend ResponseScope<Error, Output>.(request: Request<Path, Input, Auth?, RoutingCall>) -> Response<Error, Output>
     ): HttpEndpoint<Path, Input, Error, Output, Auth?, RoutingCall> =
         HttpEndpoint(
             api = api.tag(*tags.toTypedArray()),
@@ -77,7 +78,7 @@ data class HttpEndpoints(
      * is from an OpenAPI spec handler:
      * ```
      * handle(openApiFile, basicAuth) { _ ->
-     *     Response.success(docs.specJson(apis()))
+     *     success(docs.specJson(apis()))
      * }
      * ```
      */

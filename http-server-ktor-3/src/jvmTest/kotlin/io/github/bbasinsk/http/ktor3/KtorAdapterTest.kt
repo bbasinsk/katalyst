@@ -2,7 +2,6 @@ package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.ContentType as KatalystContentType
 import io.github.bbasinsk.http.Http
-import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
@@ -45,7 +44,7 @@ class KtorAdapterTest {
             endpoints {
                 handle(api) {
                     handledRequests++
-                    Response.success("accepted")
+                    success("accepted")
                 }
             }
         }
@@ -108,7 +107,7 @@ class KtorAdapterTest {
 
         application {
             endpoints {
-                handle(api) { request -> Response.success(request.params) }
+                handle(api) { request -> success(request.params) }
             }
         }
 
@@ -175,7 +174,7 @@ class KtorAdapterTest {
             endpoints {
                 handle(api) { request ->
                     val (names) = tupleValues(request.params)
-                    Response.success(names.joinToString(prefix = "[", postfix = "]", separator = ","))
+                    success(names.joinToString(prefix = "[", postfix = "]", separator = ","))
                 }
             }
         }
@@ -193,7 +192,7 @@ class KtorAdapterTest {
             endpoints {
                 handle(api) { request ->
                     val (since) = tupleValues(request.params)
-                    Response.success(since.toString())
+                    success(since.toString())
                 }
             }
         }
@@ -219,7 +218,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("${request.input.name} is ${request.input.age}")
+                    success("${request.input.name} is ${request.input.age}")
                 }
             }
         }
@@ -250,7 +249,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("required=${request.input.required}, optional=${request.input.optional}")
+                    success("required=${request.input.required}, optional=${request.input.optional}")
                 }
             }
         }
@@ -280,7 +279,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success(request.input.tags.joinToString(","))
+                    success(request.input.tags.joinToString(","))
                 }
             }
         }
@@ -310,7 +309,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("name=[${request.input.name}]")
+                    success("name=[${request.input.name}]")
                 }
             }
         }
@@ -351,7 +350,7 @@ class KtorAdapterTest {
             endpoints {
                 handle(api) { request ->
                     val (id) = tupleValues(request.params)
-                    Response.success(Output("patched-$id-${request.input.value}"))
+                    success(Output("patched-$id-${request.input.value}"))
                 }
             }
         }
@@ -381,7 +380,7 @@ class KtorAdapterTest {
             endpoints {
                 handle(api) { request ->
                     val (id) = tupleValues(request.params)
-                    Response.success("updated-$id")
+                    success("updated-$id")
                 }
             }
         }
@@ -408,7 +407,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("${request.input.name}:${request.input.status}")
+                    success("${request.input.name}:${request.input.status}")
                 }
             }
         }
@@ -437,7 +436,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("wrapped:${request.input.value}")
+                    success("wrapped:${request.input.value}")
                 }
             }
         }
@@ -479,7 +478,7 @@ class KtorAdapterTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("wrapped:${request.input.id.value}")
+                    success("wrapped:${request.input.id.value}")
                 }
             }
         }
