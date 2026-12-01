@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.8.0...katalyst-v0.8.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **schema:** keep a record field patch that is left out or null ([#146](https://github.com/bbasinsk/katalyst/issues/146)) ([3715afa](https://github.com/bbasinsk/katalyst/commit/3715afabc4f74c2b6e1b1c35e04ef6fa9206b638))
+
 ## [0.8.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.7.3...katalyst-v0.8.0) (2026-11-15)
 
 
