@@ -30,12 +30,16 @@ class ResponseScope<Error, Output> internal constructor() {
     /**
      * Without this overload, `error(value)` with a value that is not the endpoint's error type
      * resolves to the standard library's `error(message)`. That compiles and throws at runtime.
+     *
+     * It is generic because Kotlin prefers a non-generic overload when both match equally well. So
+     * when the endpoint's error type is `Any?`, `error(value)` still resolves to the typed overload
+     * instead of being ambiguous.
      */
     @Deprecated(
         "error(value) takes the type declared in this endpoint's .error { }. To throw an exception, call kotlin.error(message).",
         level = DeprecationLevel.ERROR,
     )
-    fun error(value: Any?): Nothing = kotlin.error(value.toString())
+    fun <T> error(value: T): Nothing = kotlin.error(value.toString())
 
     /**
      * Creates a streaming success response from a flow of SSE events.

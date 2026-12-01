@@ -29,6 +29,26 @@ class KtorAdapterTest {
         encodeDefaults = false
     }
 
+    // Also a compile check: with Error = Any?, error(value) must resolve to the typed
+    // overload, not be ambiguous with ResponseScope's wrong-type guard.
+    @Test
+    fun errorWorksForAnEndpointWhoseErrorTypeIsNullableAny() = testApplication {
+        val api = Http.get { Root / "validate" }
+            .output { status(Ok) { plain { string() } } }
+            .error { case<Any?, String>(BadRequest) { plain { string() } } }
+
+        application {
+            endpoints {
+                handle(api) { error("bad input") }
+            }
+        }
+
+        val response = client.get("/validate")
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertEquals("bad input", response.bodyAsText())
+    }
+
     @Test
     fun parameterFailuresReturnAllErrorsWithoutCallingHandler() = testApplication {
         var handledRequests = 0
