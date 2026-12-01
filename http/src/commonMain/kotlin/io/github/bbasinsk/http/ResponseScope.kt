@@ -32,7 +32,7 @@ class ResponseScope<Error, Output> internal constructor() {
      * resolves to the standard library's `error(message)`. That compiles and throws at runtime.
      */
     @Deprecated(
-        "error(value) takes this endpoint's error type. To throw an exception, call kotlin.error(message).",
+        "error(value) takes the type declared in this endpoint's .error { }. To throw an exception, call kotlin.error(message).",
         level = DeprecationLevel.ERROR,
     )
     fun error(value: Any?): Nothing = kotlin.error(value.toString())
