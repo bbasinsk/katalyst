@@ -73,6 +73,16 @@ class PatchJsonSchemaTest {
     }
 
     @Test
+    fun `with omitDefaults a record patch may leave out field patches`() {
+        val rendered = reportSchema.patchSchema().toJsonSchema(omitDefaults = true).encodeToJsonElement()
+        val fields = rendered.jsonObject.getValue("\$defs").jsonObject.entries
+            .single { it.key.contains("Patch.Fields") }.value.jsonObject
+
+        assertEquals(setOf("title", "scale", "items", "entries"), fields.getValue("properties").jsonObject.keys)
+        assertEquals(JsonArray(emptyList()), fields.getValue("required"))
+    }
+
+    @Test
     fun `primitive patch is keep or set`() {
         assertEquals(
             Json.parseToJsonElement(

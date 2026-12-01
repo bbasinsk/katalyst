@@ -56,6 +56,8 @@ sealed interface PatchFailure {
  * - `{"op":"edit",…}` changes part of it, for records (`fields`), keyed lists (`upserts`, `removals`)
  *   and unions (`case`). Every other schema patches by `set` only.
  *
+ * In a record's `fields`, each field patch defaults to `keep`: a field left out or written as `null` is kept.
+ *
  * [omit] leaves named fields of the root record out of the patch, so they stay unchanged. With [omit], the root
  * patch has no `set`, since a whole replacement would change the omitted fields.
  */
@@ -198,13 +200,16 @@ private class Derivation {
         deconstruct: (Any?) -> Any?,
     ): Case<Any?, *> = patchCase("edit", PatchRecord(meta("Patch.Edit", owner), fields, construct), deconstruct)
 
+    @Suppress("UNCHECKED_CAST")
     private fun fieldsRecord(record: Schema.Record<*>, omit: Set<String>): Schema.Record<Any?> {
         val kept = record.unsafeFields.filter { it.name !in omit }
         return PatchRecord(
             meta("Patch.Fields", patchName(record) + omitSuffix(omit)),
             {
                 kept.map { field ->
-                    patchField(field.name, derive(field.schema, emptySet())) { (it as Patch.Fields<*>).fields[field.name] ?: Patch.Keep }
+                    // A field patch left out or written as null keeps the field. A null value is `{"op":"set","value":null}`.
+                    val patch = Schema.Default(derive(field.schema, emptySet()) as Schema<Any?>, Patch.Keep)
+                    patchField(field.name, patch) { (it as Patch.Fields<*>).fields[field.name] ?: Patch.Keep }
                 }
             },
         ) { values ->
