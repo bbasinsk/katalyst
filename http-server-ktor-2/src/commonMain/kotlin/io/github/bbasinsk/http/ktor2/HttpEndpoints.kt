@@ -4,6 +4,7 @@ import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpEndpoint
 import io.github.bbasinsk.http.Request
 import io.github.bbasinsk.http.Response
+import io.github.bbasinsk.http.ResponseScope
 import io.github.bbasinsk.http.openapi.Info
 import io.github.bbasinsk.http.openapi.Server
 import io.ktor.server.application.ApplicationCall
@@ -28,7 +29,7 @@ data class HttpEndpoints(
     @KtorDsl
     fun <Path, Input, Error, Output> handle(
         api: Http<Path, Input, Error, Output, Unit>,
-        handler: suspend Response.Companion.(request: Request<Path, Input, Unit, ApplicationCall>) -> Response<Error, Output>
+        handler: suspend ResponseScope<Error, Output>.(request: Request<Path, Input, Unit, ApplicationCall>) -> Response<Error, Output>
     ): HttpEndpoint<Path, Input, Error, Output, Unit, ApplicationCall> =
         HttpEndpoint(api, null, handler).also { underlying.add(it) }
 

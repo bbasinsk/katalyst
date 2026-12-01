@@ -108,9 +108,7 @@ private fun <Path, Input, Error, Output> httpPipelineInterceptor(
                 return@interceptor call.respondSchema(UnprocessableEntity, Schema.list(SchemaError.schema), errors)
             }
 
-        val response = with(endpoint) {
-            Response.handle(Request(path, input, Unit, context))
-        }
+        val response = endpoint.respond(Request(path, input, Unit, context))
 
         return@interceptor when (response) {
             is Response.CompletionError -> call.respondSchema(endpoint.api.error, response.value)

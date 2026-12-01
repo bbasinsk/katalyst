@@ -2,7 +2,6 @@ package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.AuthHandler
 import io.github.bbasinsk.http.Http
-import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.auth
 import io.github.bbasinsk.http.optional
 import io.github.bbasinsk.http.or
@@ -41,7 +40,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, userHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -62,7 +61,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, userHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -80,7 +79,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, basicHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -101,7 +100,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, apiKeyHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -122,7 +121,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, apiKeyHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -140,7 +139,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, cookieHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -161,7 +160,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, cookieHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -179,7 +178,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, cookieHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -200,7 +199,7 @@ class AuthTest {
             endpoints {
                 handle(api, cookieHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -222,7 +221,7 @@ class AuthTest {
             endpoints {
                 handle(api, cookieHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -242,7 +241,7 @@ class AuthTest {
             endpoints {
                 handle(api, userHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -264,7 +263,7 @@ class AuthTest {
             endpoints {
                 handle(api, userHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -284,7 +283,7 @@ class AuthTest {
             endpoints {
                 handle(api, userHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -309,7 +308,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, redirectHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -333,7 +332,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, devHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -354,7 +353,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, devHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -379,7 +378,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, redirectHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -407,7 +406,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, redirectHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -432,7 +431,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, throwingHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -457,7 +456,7 @@ class AuthTest {
             endpoints {
                 handle(api, redirectHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -482,7 +481,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, throwingHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -506,7 +505,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, userHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -527,7 +526,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, userHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -548,7 +547,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, userHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -572,7 +571,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, multiTokenHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }
@@ -595,7 +594,7 @@ class AuthTest {
             endpoints {
                 handle(api, userHandler) { request ->
                     val greeting = request.auth?.name ?: "Anonymous"
-                    Response.success("Hello $greeting")
+                    success("Hello $greeting")
                 }
             }
         }
@@ -614,7 +613,7 @@ class AuthTest {
         application {
             endpoints {
                 handle(api, userHandler) { request ->
-                    Response.success("Hello ${request.auth.name}")
+                    success("Hello ${request.auth.name}")
                 }
             }
         }

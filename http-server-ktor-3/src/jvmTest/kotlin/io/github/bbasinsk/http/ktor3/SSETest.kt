@@ -1,7 +1,6 @@
 package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.Http
-import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.SSEEvent
 import io.github.bbasinsk.schema.Schema
 import io.ktor.client.plugins.sse.*
@@ -38,7 +37,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccessData(flow {
+                    streamingSuccessData(flow {
                         repeat(5) { i ->
                             emit(Message("Message $i", System.currentTimeMillis()))
                             delay(10)
@@ -78,7 +77,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         emit(SSEEvent.typed("greeting", "Hello"))
                         delay(10)
                         emit(SSEEvent.typed("farewell", "Goodbye"))
@@ -117,7 +116,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         repeat(3) { i ->
                             emit(SSEEvent(
                                 data = i * 10,
@@ -162,7 +161,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         emit(SSEEvent(
                             data = "test",
                             retry = 5000L
@@ -197,7 +196,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         emit(SSEEvent(
                             data = "first",
                             comment = "This is a comment"
@@ -239,7 +238,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccessData(flow {
+                    streamingSuccessData(flow {
                         emit("Plain text message 1")
                         delay(10)
                         emit("Plain text message 2")
@@ -285,7 +284,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccessData(flow {
+                    streamingSuccessData(flow {
                         emit(User(1, "Alice", "alice@example.com"))
                         delay(10)
                         emit(User(2, "Bob", "bob@example.com"))
@@ -325,7 +324,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         emit(SSEEvent.data("start"))
                         delay(10)
                         emit(SSEEvent.keepalive("heartbeat"))
@@ -375,7 +374,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingError<ErrorInfo, String>(flow {
+                    streamingError(flow {
                         emit(SSEEvent.data(ErrorInfo(500, "First error")))
                         delay(10)
                         emit(SSEEvent.typed("critical", ErrorInfo(503, "Service unavailable")))
@@ -414,7 +413,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccessData(flow {
+                    streamingSuccessData(flow {
                         emit("before error")
                         delay(10)
                         throw RuntimeException("Multi-line\nerror\nmessage")
@@ -465,7 +464,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccessData(flow {
+                    streamingSuccessData(flow {
                         emit(Result("streamed-1"))
                         delay(10)
                         emit(Result("streamed-2"))
@@ -502,7 +501,7 @@ class SSETest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccessData(flow {
+                    streamingSuccessData(flow {
                         repeat(100) { i ->
                             emit(i)
                             delay(50)

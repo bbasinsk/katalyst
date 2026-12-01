@@ -4,7 +4,6 @@ import io.github.bbasinsk.http.AuthCredential
 import io.github.bbasinsk.http.AuthResult
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpResult
-import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.SSEEvent
 import io.github.bbasinsk.http.auth
 import io.github.bbasinsk.http.ktor3.endpoints
@@ -54,7 +53,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (id) = tupleValues(request.params)
-                    Response.success(User("User-$id", id))
+                    success(User("User-$id", id))
                 }
             }
         }
@@ -77,7 +76,7 @@ class KatalystClientTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success(request.input)
+                    success(request.input)
                 }
             }
         }
@@ -106,7 +105,7 @@ class KatalystClientTest {
         application {
             endpoints {
                 handle(api) {
-                    Response.error(ErrorMessage("not found"))
+                    error(ErrorMessage("not found"))
                 }
             }
         }
@@ -129,7 +128,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (q) = tupleValues(request.params)
-                    Response.success("Found: $q")
+                    success("Found: $q")
                 }
             }
         }
@@ -150,7 +149,7 @@ class KatalystClientTest {
         application {
             endpoints {
                 handle(api, { token -> AuthResult.Success(token ?: "none") }) { request ->
-                    Response.success("auth=${request.auth}")
+                    success("auth=${request.auth}")
                 }
             }
         }
@@ -208,7 +207,7 @@ class KatalystClientTest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         emit(SSEEvent.data("event-1"))
                         delay(10)
                         emit(SSEEvent.data("event-2"))
@@ -400,7 +399,7 @@ class KatalystClientTest {
         application {
             endpoints {
                 handle(api) {
-                    Response.streamingSuccess(flow {
+                    streamingSuccess(flow {
                         emit(SSEEvent.data(User("Alice", 30)))
                         delay(10)
                         emit(SSEEvent.keepalive("heartbeat"))
@@ -441,7 +440,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (name, age, nickname) = request.input
-                    Response.success("name=$name,age=$age,nickname=$nickname")
+                    success("name=$name,age=$age,nickname=$nickname")
                 }
             }
         }
@@ -463,7 +462,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (name, age, nickname) = request.input
-                    Response.success("name=$name,age=$age,nickname=$nickname")
+                    success("name=$name,age=$age,nickname=$nickname")
                 }
             }
         }
@@ -493,7 +492,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (file, description) = request.input
-                    Response.success("desc=$description,size=${file.size}")
+                    success("desc=$description,size=${file.size}")
                 }
             }
         }
@@ -524,7 +523,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (username, score) = request.input
-                    Response.success("username=$username,score=$score")
+                    success("username=$username,score=$score")
                 }
             }
         }
@@ -557,7 +556,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val (name, tag) = request.input
-                    Response.success("name=$name,tag=${tag.value}")
+                    success("name=$name,tag=${tag.value}")
                 }
             }
         }
@@ -586,7 +585,7 @@ class KatalystClientTest {
             endpoints {
                 handle(api) { request ->
                     val files = request.input.images
-                    Response.success("count=${files.size},sizes=${files.map { it.size }}")
+                    success("count=${files.size},sizes=${files.map { it.size }}")
                 }
             }
         }
@@ -609,7 +608,7 @@ class KatalystClientTest {
         application {
             endpoints {
                 handle(api) { request ->
-                    Response.success("size=${request.input.size}")
+                    success("size=${request.input.size}")
                 }
             }
         }

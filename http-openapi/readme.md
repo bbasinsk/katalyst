@@ -79,10 +79,10 @@ endpoints {
     personEndpoints()
     // ... other endpoints ...
 
-    handle(openApiFile) { _ -> Response.success(docs.specJson(apis())) }
-    handle(swaggerUi)   { _ -> Response.success(docs.swaggerHtml()) }
-    handle(redocUi)     { _ -> Response.success(docs.redocHtml()) }
-    handle(stoplightUi) { _ -> Response.success(docs.stoplightHtml()) }
+    handle(openApiFile) { _ -> success(docs.specJson(apis())) }
+    handle(swaggerUi)   { _ -> success(docs.swaggerHtml()) }
+    handle(redocUi)     { _ -> success(docs.redocHtml()) }
+    handle(stoplightUi) { _ -> success(docs.stoplightHtml()) }
 }
 ```
 
@@ -116,8 +116,8 @@ val swaggerUi = Http.get { Root / "swagger" }
     .tag("docs")
 
 endpoints {
-    handle(openApiFile, adminAuth) { _ -> Response.success(docs.specJson(apis())) }
-    handle(swaggerUi,   adminAuth) { _ -> Response.success(docs.swaggerHtml()) }
+    handle(openApiFile, adminAuth) { _ -> success(docs.specJson(apis())) }
+    handle(swaggerUi,   adminAuth) { _ -> success(docs.swaggerHtml()) }
 }
 ```
 
