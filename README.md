@@ -55,7 +55,7 @@ implementation("io.github.bbasinsk:http-server-ktor-3:{{version}}")
 
 ### Build Requirements
 
-- JDK 21 runs Gradle (pinned in `gradle/gradle-daemon-jvm.properties`, as in CI) and compiles. Published artifacts target Java 21.
+- JDK 21 runs Gradle (pinned in `gradle/gradle-daemon-jvm.properties`, as in CI) and compiles. Published JVM bytecode targets Java 17 (`jvmTarget` and `-Xjdk-release=17` in the convention plugins), so consumers on Java 17 keep working.
 - Run `./gradlew build` before pushing: it is what CI runs, and it compiles native test sources that `jvmTest` and `jsNodeTest` skip.
 
 ### Basic Schema Definition
