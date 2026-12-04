@@ -5,8 +5,6 @@ import io.github.bbasinsk.schema.Case
 import io.github.bbasinsk.schema.DefinitionNameResolver
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.json.kotlinx.encodeToJsonElement
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 
 private fun <V> Map<String, V>.sortedByKey(): Map<String, V> =
     entries.sortedBy { it.key }.associate { it.key to it.value }
@@ -380,7 +378,6 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
         )
 
         is Schema.Default -> schema.toSchemaObjectImpl(field, outputOptions, resolver, unrollState)
-            .withDefault(schema.encodeToJsonElement(default))
         is Schema.Optional<*> -> schema.toSchemaObjectImpl(field.copy(nullable = true), outputOptions, resolver, unrollState)
 
         is Schema.Primitive.Boolean ->
@@ -543,8 +540,8 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
                     type = "object",
                     nullable = field.nullable,
                     properties = properties,
-                    // Decoding fills in null or the default for a field that is not required, under any wrapper.
-                    required = unsafeFields.filter { it.schema.isRequired() }.map { it.name },
+                    // Nullable means `.optional()` under any wrapper (description, default, transform), which decodes a missing field as null.
+                    required = properties.filterValues { it.nullable != true }.keys.toList(),
                     propertyOrdering = if (outputOptions.usePropertyOrdering) unsafeFields.map { it.name } else null
                 )
             }
@@ -664,12 +661,3 @@ private fun String.withDiscriminator(key: String, value: String): String =
     }
 
 private fun refPath(name: String): String = "#/components/schemas/$name"
-
-private fun SchemaObject.withDefault(default: JsonElement): SchemaObject =
-    when {
-        // `.default(null)` decodes like `.optional()`, which `nullable` already states.
-        default is JsonNull -> this
-        // OpenAPI 3.0 ignores keywords beside `$ref`, and 3.0 has no other form for a referenced schema's default.
-        ref != null -> this
-        else -> copy(default = default)
-    }

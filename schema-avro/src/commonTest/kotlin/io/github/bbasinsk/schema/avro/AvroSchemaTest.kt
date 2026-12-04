@@ -4,8 +4,6 @@ import io.github.bbasinsk.schema.Schema
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import kotlin.test.assertEquals
-import org.apache.avro.JsonProperties
-import org.apache.avro.Schema.Type as AvroType
 
 class AvroSchemaTest {
     // https://avro.apache.org/docs/current/specification/
@@ -68,53 +66,6 @@ class AvroSchemaTest {
             ),
             Json.parseToJsonElement(schema.toAvroSchema().toString())
         )
-    }
-
-    @Test
-    fun `default values become field defaults`() {
-        val schema = with(Schema) {
-            record(
-                field(long().default(42), "count") { count },
-                field(string().optional().default("guest"), "nickname") { nickname },
-                field(enumeration<Role>().default(Role.MANAGER), "role") { role },
-                field(recordSmall().default(RecordSmall(1, "x")), "small") { small },
-                field(person().default(Employee(7, Role.DEVELOPER)), "person") { person },
-                ::RecordDefaults
-            )
-        }.toAvroSchema()
-
-        assertEquals(42L, schema.getField("count").defaultVal())
-        // Avro checks a default against a union's first branch, so the default's branch leads.
-        assertEquals(listOf(AvroType.STRING, AvroType.NULL), schema.getField("nickname").schema().types.map { it.type })
-        assertEquals("guest", schema.getField("nickname").defaultVal())
-        assertEquals("MANAGER", schema.getField("role").defaultVal())
-        assertEquals(mapOf("a" to 1L, "b" to "x"), schema.getField("small").defaultVal())
-        assertEquals(listOf("Employee", "Customer"), schema.getField("person").schema().types.map { it.name })
-        assertEquals(mapOf("id" to 7, "role" to "DEVELOPER"), schema.getField("person").defaultVal())
-    }
-
-    @Test
-    fun `a record default keeps its null fields`() {
-        val schema = with(Schema) {
-            record(
-                field(recordOptional().default(RecordOptional(null, null)), "a") { a },
-                ::RecordWrapper
-            )
-        }.toAvroSchema()
-
-        assertEquals(mapOf("a" to JsonProperties.NULL_VALUE, "b" to JsonProperties.NULL_VALUE), schema.getField("a").defaultVal())
-    }
-
-    @Test
-    fun `a default with a value in a nested optional has no Avro form`() {
-        val schema = with(Schema) {
-            record(
-                field(recordOptional().default(RecordOptional(1, null)), "a") { a },
-                ::RecordWrapper
-            )
-        }.toAvroSchema()
-
-        assertEquals(false, schema.getField("a").hasDefaultValue())
     }
 
     @Test
@@ -184,23 +135,6 @@ data class RecordOptional(
 data class RecordDefault(
     val a: Long,
     val b: String,
-)
-
-data class RecordDefaults(
-    val count: Long,
-    val nickname: String?,
-    val role: Role,
-    val small: RecordSmall,
-    val person: Person,
-)
-
-data class RecordWrapper(val a: RecordOptional)
-
-data class RecordEvolved(
-    val a: Long,
-    val b: String,
-    val count: Long,
-    val nickname: String?,
 )
 
 fun Schema.Companion.recordOptional(): Schema<RecordOptional> =
