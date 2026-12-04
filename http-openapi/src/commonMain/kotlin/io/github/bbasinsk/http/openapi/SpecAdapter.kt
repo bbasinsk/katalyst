@@ -473,6 +473,7 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
                             )
                         } else {
                             SchemaObject(
+                                type = "object",
                                 nullable = field.nullable,
                                 oneOf = cases,
                                 discriminator = DiscriminatorObject(
@@ -515,6 +516,7 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
                         )
                     } else {
                         SchemaObject(
+                            type = "object",
                             nullable = field.nullable,
                             oneOf = withDiscriminatorRefs,
                             discriminator = DiscriminatorObject(

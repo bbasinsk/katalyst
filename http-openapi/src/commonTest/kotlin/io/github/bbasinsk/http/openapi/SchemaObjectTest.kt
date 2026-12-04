@@ -49,6 +49,7 @@ class SchemaObjectTest {
             Json.decodeFromString(
                 """
                 {
+                  "type": "object",
                   "oneOf": [
                     {
                       "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.CustomerWithDiscriminator"
@@ -69,6 +70,16 @@ class SchemaObjectTest {
             ),
             OpenApiJson.encodeToJsonElement(obj)
         )
+    }
+
+    @Test
+    fun `inline optional union is a nullable object`() {
+        val obj = Human.schema.optional().toSchemaObject(OutputOptions(inlineRefs = true))
+
+        assertEquals("object", obj.type)
+        assertEquals(true, obj.nullable)
+        assertEquals(2, obj.oneOf?.size)
+        assertEquals("type", obj.discriminator?.propertyName)
     }
 
     @Test
