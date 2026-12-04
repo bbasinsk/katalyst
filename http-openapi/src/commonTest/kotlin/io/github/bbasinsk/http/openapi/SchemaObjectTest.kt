@@ -9,9 +9,7 @@ import io.github.bbasinsk.schema.kotlin.duration
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -114,17 +112,14 @@ class SchemaObjectTest {
     fun `defaults are not required and state the value a missing field takes`() {
         val obj = DefaultsRecord.schema.toSchemaObject()
         val properties = obj.properties!!
-        val customerRef = SchemaObject(ref = properties.getValue("owner").allOf!!.single().ref)
+        val customerRef = properties.getValue("owner").ref
 
         assertEquals(listOf("id"), obj.required)
         assertEquals(SchemaObject(type = "integer", format = "int32", default = JsonPrimitive(42)), properties["count"])
         assertEquals(SchemaObject(type = "string", nullable = true, default = JsonPrimitive("guest")), properties["nickname"])
-        // OpenAPI 3.0 ignores keywords beside `$ref`, so they sit beside an `allOf`.
-        assertEquals(SchemaObject(allOf = listOf(customerRef), nullable = true), properties["manager"])
-        assertEquals(
-            SchemaObject(allOf = listOf(customerRef), default = buildJsonObject { put("id", 1); put("name", "Ada") }),
-            properties["owner"]
-        )
+        assertEquals(SchemaObject(ref = customerRef, nullable = true), properties["manager"])
+        // OpenAPI 3.0 ignores keywords beside `$ref`, so a referenced record states no default.
+        assertEquals(SchemaObject(ref = customerRef), properties["owner"])
     }
 
     @Test

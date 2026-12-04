@@ -438,7 +438,10 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
 
         is Schema.Union<*> ->
             if (field.ref) {
-                field.reference(resolver.resolve(this, this.metadata))
+                SchemaObject(
+                    nullable = field.nullable,
+                    ref = refPath(resolver.resolve(this, this.metadata))
+                )
             } else {
                 if (outputOptions.inlineRefs) {
                     fun buildInlineUnion(casesToExpand: List<Case<*, *>>): SchemaObject {
@@ -528,7 +531,10 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
 
         is Schema.Record<*> -> {
             if (field.ref) {
-                field.reference(resolver.resolve(this, this.metadata))
+                SchemaObject(
+                    nullable = field.nullable,
+                    ref = refPath(resolver.resolve(this, this.metadata))
+                )
             } else {
                 val properties = unsafeFields.associate {
                     it.name to it.schema.toSchemaObjectImpl(FieldOptions(ref = !outputOptions.inlineRefs), outputOptions, resolver, unrollState)
@@ -659,16 +665,11 @@ private fun String.withDiscriminator(key: String, value: String): String =
 
 private fun refPath(name: String): String = "#/components/schemas/$name"
 
-/** OpenAPI 3.0 ignores keywords beside `$ref`, so a nullable reference wraps it in `allOf`. */
-private fun FieldOptions.reference(name: String): SchemaObject =
-    if (nullable == true) SchemaObject(allOf = listOf(SchemaObject(ref = refPath(name))), nullable = true)
-    else SchemaObject(ref = refPath(name))
-
 private fun SchemaObject.withDefault(default: JsonElement): SchemaObject =
     when {
         // `.default(null)` decodes like `.optional()`, which `nullable` already states.
         default is JsonNull -> this
-        // OpenAPI 3.0 ignores keywords beside `$ref`.
-        ref != null -> SchemaObject(allOf = listOf(this), default = default)
+        // OpenAPI 3.0 ignores keywords beside `$ref`, and 3.0 has no other form for a referenced schema's default.
+        ref != null -> this
         else -> copy(default = default)
     }
