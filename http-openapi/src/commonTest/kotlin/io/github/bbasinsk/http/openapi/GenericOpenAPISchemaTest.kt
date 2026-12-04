@@ -79,6 +79,7 @@ class GenericOpenAPISchemaTest {
                 ]
               },
               "io.github.bbasinsk.http.openapi.Variant.of.io.github.bbasinsk.http.openapi.Tree": {
+                "type": "object",
                 "oneOf": [
                   {
                     "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.Variant.Value.of.io.github.bbasinsk.http.openapi.TreeWithDiscriminator"
@@ -214,6 +215,7 @@ class GenericOpenAPISchemaTest {
         val schema = Schema.variant(Schema.person)
         val expected = """
         {
+          "type": "object",
           "oneOf": [
             {
               "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.Variant.Value.of.io.github.bbasinsk.http.openapi.PersonWithDiscriminator"

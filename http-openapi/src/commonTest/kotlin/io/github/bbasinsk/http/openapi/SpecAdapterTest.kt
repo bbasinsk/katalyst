@@ -499,6 +499,7 @@ class SpecAdapterTest {
               "components": {
                 "schemas": {
                   "io.github.bbasinsk.http.openapi.Human": {
+                    "type": "object",
                     "oneOf": [
                       {
                         "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.CustomerWithDiscriminator"
@@ -664,6 +665,7 @@ class SpecAdapterTest {
                     "required": []
                   },
                   "io.github.bbasinsk.http.openapi.Human": {
+                    "type": "object",
                     "oneOf": [
                       {
                         "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.CustomerWithDiscriminator"
