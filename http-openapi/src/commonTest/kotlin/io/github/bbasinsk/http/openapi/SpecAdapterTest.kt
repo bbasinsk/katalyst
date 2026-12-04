@@ -657,8 +657,12 @@ class SpecAdapterTest {
                     "type": "object",
                     "properties": {
                       "human": {
-                        "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.Human",
-                        "nullable": true
+                        "nullable": true,
+                        "allOf": [
+                          {
+                            "${'$'}ref": "#/components/schemas/io.github.bbasinsk.http.openapi.Human"
+                          }
+                        ]
                       }
                     },
                     "required": []

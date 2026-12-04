@@ -90,6 +90,7 @@ data class SchemaObject(
     val propertyOrdering: List<String>? = null,
     val required: List<String>? = null,
     val nullable: Boolean? = null,
+    val default: JsonElement? = null,
     val enum: List<String>? = null,
     val oneOf: List<SchemaObject>? = null,
     val anyOf: List<SchemaObject>? = null,

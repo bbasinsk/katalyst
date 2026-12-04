@@ -115,6 +115,30 @@ class BinarySerdeTest {
     }
 
     @Test
+    fun `fields the writer lacks decode to their defaults`() {
+        val reader = with(Schema) {
+            record(
+                field(long(), "a") { a },
+                field(string(), "b") { b },
+                field(long().default(42), "count") { count },
+                field(string().optional().default("guest"), "nickname") { nickname },
+                ::RecordEvolved
+            )
+        }
+        val bytes = Schema.recordSmall().serialize(1, RecordSmall(1L, "x"))
+        assertValid(
+            RecordEvolved(1L, "x", 42L, "guest"),
+            reader.deserialize(bytes) { Schema.recordSmall().toAvroSchema() }
+        )
+    }
+
+    @Test
+    fun `null under a record default writes the default`() {
+        val schema = Schema.recordSmall().optional().default(RecordSmall(1L, "x"))
+        assertValid(RecordSmall(1L, "x"), schema.serializeAndDeserialize(null))
+    }
+
+    @Test
     fun `string record map`() {
         val value = mapOf("a" to RecordSmall(1L, "a"), "b" to RecordSmall(2L, "b"))
         assertValid(value, Schema.recordMap().serializeAndDeserialize(value))

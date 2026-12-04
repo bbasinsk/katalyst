@@ -32,7 +32,7 @@ object BinarySerialization {
 
     // Output is GenericData.Record, GenericData.Array, GenericData.EnumSymbol, Map, ByteBuffer, primitive (String, Int, etc), or null
     @Suppress("UNCHECKED_CAST") // Due to type erasure
-    private fun <A> Schema<A>.encode(value: A): Any? =
+    internal fun <A> Schema<A>.encode(value: A): Any? =
         when (this) {
             is Schema.Empty -> null
             // Unreachable via serialize(): toAvroSchema() throws first. Kept for exhaustive `when`.
@@ -52,7 +52,7 @@ object BinarySerialization {
             is Schema.Metadata -> this.schema.encode(value)
             is Schema.OrElse<A, *> -> this.preferred.encode(value)
             is Schema.Optional<*> -> if (value == null) null else (schema as Schema<Any>).encode(value)
-            is Schema.Default -> if (value == null) default else schema.encode(value)
+            is Schema.Default -> schema.encode(value ?: default)
             is Schema.Transform<A, *> -> (schema as Schema<Any?>).encode(encode(value))
             is Schema.Union -> unsafeCases.firstNotNullOf { case ->
                 case.deconstruct(value)?.let { value ->
