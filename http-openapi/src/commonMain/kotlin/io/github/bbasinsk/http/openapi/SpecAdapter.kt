@@ -379,10 +379,8 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
             items = itemSchema.toSchemaObjectImpl(FieldOptions(ref = field.ref), outputOptions, resolver, unrollState)
         )
 
-        is Schema.Default -> schema.toSchemaObjectImpl(field, outputOptions, resolver, unrollState).let { inner ->
-            // Under `.optional()` a default never applies: a missing or null value decodes as null.
-            if (field.nullable == true) inner else inner.withDefault(schema.encodeToJsonElement(default))
-        }
+        is Schema.Default -> schema.toSchemaObjectImpl(field, outputOptions, resolver, unrollState)
+            .withDefault(schema.encodeToJsonElement(default))
         is Schema.Optional<*> -> schema.toSchemaObjectImpl(field.copy(nullable = true), outputOptions, resolver, unrollState)
 
         is Schema.Primitive.Boolean ->

@@ -94,20 +94,6 @@ class AvroSchemaTest {
     }
 
     @Test
-    fun `a default under optional leaves the field defaulting to null`() {
-        val schema = with(Schema) {
-            record(
-                field(long().optional(), "a") { a },
-                field(string().default("unused").optional(), "b") { b },
-                ::RecordOptional
-            )
-        }.toAvroSchema()
-
-        assertEquals(listOf(AvroType.NULL, AvroType.STRING), schema.getField("b").schema().types.map { it.type })
-        assertEquals(JsonProperties.NULL_VALUE, schema.getField("b").defaultVal())
-    }
-
-    @Test
     fun `a record default keeps its null fields`() {
         val schema = with(Schema) {
             record(

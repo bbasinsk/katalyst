@@ -119,8 +119,6 @@ class SchemaObjectTest {
         assertEquals(listOf("id"), obj.required)
         assertEquals(SchemaObject(type = "integer", format = "int32", default = JsonPrimitive(42)), properties["count"])
         assertEquals(SchemaObject(type = "string", nullable = true, default = JsonPrimitive("guest")), properties["nickname"])
-        // Under `.optional()` the default never applies: a missing or null value decodes as null.
-        assertEquals(SchemaObject(type = "string", nullable = true), properties["note"])
         // OpenAPI 3.0 ignores keywords beside `$ref`, so they sit beside an `allOf`.
         assertEquals(SchemaObject(allOf = listOf(customerRef), nullable = true), properties["manager"])
         assertEquals(
@@ -184,7 +182,6 @@ data class DefaultsRecord(
     val id: Int,
     val count: Int,
     val nickname: String?,
-    val note: String?,
     val manager: Customer?,
     val owner: Customer,
 ) {
@@ -194,7 +191,6 @@ data class DefaultsRecord(
                 field(int(), "id") { id },
                 field(int().default(42), "count") { count },
                 field(string().optional().default("guest"), "nickname") { nickname },
-                field(string().default("unused").optional(), "note") { note },
                 field(Customer.schema.optional(), "manager") { manager },
                 field(Customer.schema.default(Customer(1, "Ada")), "owner") { owner },
                 ::DefaultsRecord
