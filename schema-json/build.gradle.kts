@@ -13,7 +13,6 @@ kotlin {
     macosArm64()
     iosArm64()
     iosSimulatorArm64()
-    iosX64()
     linuxX64()
     js {
         browser()
