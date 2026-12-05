@@ -24,7 +24,7 @@ sealed interface Schema<A> {
     @ConsistentCopyVisibility
     data class Optional<A> internal constructor(val schema: Schema<A>, val omitWhenNull: Boolean) : Schema<A?> {
         init {
-            schema.requireNoAbsenceNode(if (omitWhenNull) ".optional(omitWhenNull = true)" else ".optional()")
+            schema.requireNoAbsenceNode(this)
         }
     }
 
@@ -34,7 +34,7 @@ sealed interface Schema<A> {
     @ConsistentCopyVisibility
     data class Default<A : Any> internal constructor(val schema: Schema<A>, val default: A) : Schema<A> {
         init {
-            schema.requireNoAbsenceNode(".default($default)")
+            schema.requireNoAbsenceNode(this)
         }
     }
     /** A list. With a [key], items are unique by key and [Patch] upserts and removes them by key. */

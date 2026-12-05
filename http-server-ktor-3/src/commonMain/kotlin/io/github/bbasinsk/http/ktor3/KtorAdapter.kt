@@ -195,20 +195,29 @@ private suspend fun <A> RoutingCall.receiveJson(schema: Schema<A>): Validation<I
 
 private suspend fun <A> RoutingCall.receiveMultipart(schema: Schema.Record<A>): Validation<SchemaError, A> {
     val schemaFields = schema.unsafeFields
+    val errors = mutableListOf<SchemaError>()
+    fun Validation<String, Any?>.record(field: Field<A, *>, put: (Any?) -> Unit) =
+        fold(put) { reasons -> reasons.forEach { errors += SchemaError("Error decoding part '${field.name}': $it") } }
+
     val partValues = buildMap<Field<A, *>, Any?> {
         receiveMultipart().forEachPart { part ->
             val field = schemaFields.find { it.name == part.name } ?: return@forEachPart
             when (val fieldSchema = field.schema) {
                 is Schema.Collection<*> -> {
                     val prev = get(field) as? List<Any?> ?: emptyList()
-                    part.receivePart(fieldSchema.itemSchema).mapValid { put(field, prev.plus(it)) }
+                    part.receivePart(fieldSchema.itemSchema).record(field) { put(field, prev.plus(it)) }
                 }
 
-                else -> part.receivePart(fieldSchema).mapValid { put(field, it) }
+                else -> part.receivePart(fieldSchema).record(field) { put(field, it) }
             }
         }
+        // A field with no part takes its absence rule: the default, null, or an error.
+        schemaFields.filter { it !in this && it.schema !is Schema.Collection<*> }.forEach { field ->
+            (null as PartData?).receivePart(field.schema).record(field) { put(field, it) }
+        }
     }
-    return Validation.valid(schema.unsafeConstruct(schemaFields.map { partValues[it] }))
+    return if (errors.isEmpty()) Validation.valid(schema.unsafeConstruct(schemaFields.map { partValues[it] }))
+    else Validation.Invalid(errors)
 }
 
 @Suppress("UNCHECKED_CAST")

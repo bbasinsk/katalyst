@@ -19,21 +19,22 @@ sealed interface Absence {
 }
 
 /**
- * The absence rule of this schema's one [Schema.Optional] or [Schema.Default] node.
+ * The absence rule of this schema's one [Schema.Optional] or [Schema.Default] node. [Schema.empty] is always `null`.
  *
  * @throws IllegalStateException when a [Schema.Lazy] hides a second node, which construction cannot check without
  * forcing it.
  */
 fun Schema<*>.absence(): Absence {
-    val nodes = chain(throughLazy = true).filter { it is Schema.Optional<*> || it is Schema.Default<*> }.take(2).toList()
+    val chain = chain(throughLazy = true)
+    val nodes = chain.filter { it.isAbsenceNode() }.take(2).toList()
     check(nodes.size < 2) {
         "${nodes[1].describe()} sits under ${nodes[0].describe()}. A schema can hold one .optional() or .default()."
     }
-    return when (val node = nodes.firstOrNull()) {
-        null -> Absence.Required
+    return when (val node = nodes.firstOrNull() ?: chain.last()) {
         is Schema.Optional<*> -> Absence.Null(node.omitWhenNull)
         is Schema.Default<*> -> Absence.Default(node)
-        else -> error("unreachable")
+        is Schema.Empty -> Absence.Null(omitWhenNull = false)
+        else -> Absence.Required
     }
 }
 
@@ -42,6 +43,8 @@ fun Schema<*>.absence(): Absence {
  * under `.optional(omitWhenNull = true)`. Transforms encode [value] first, so it is compared at the node.
  */
 fun Schema<*>.isOmittedDefault(value: Any?): Boolean {
+    // Saves running transform encoders for fields that have no node.
+    if (absence() == Absence.Required) return false
     var schema: Schema<*> = this
     var current = value
     while (true) {
@@ -59,14 +62,16 @@ fun Schema<*>.isOmittedDefault(value: Any?): Boolean {
 }
 
 /** Fails when this schema already holds an absence node, which [adding] would stack on. Does not force [Schema.Lazy]. */
-internal fun Schema<*>.requireNoAbsenceNode(adding: String) {
+internal fun Schema<*>.requireNoAbsenceNode(adding: Schema<*>) {
     val chain = chain(throughLazy = false).toList()
-    val index = chain.indexOfFirst { it is Schema.Optional<*> || it is Schema.Default<*> }
+    val index = chain.indexOfFirst { it.isAbsenceNode() }
     require(index < 0) {
         val path = chain.take(index + 1).reversed().joinToString("") { it.describe() }
-        "Cannot add $adding to a schema that already has $path. A schema can hold one .optional() or .default(): keep one."
+        "Cannot add ${adding.describe()} to a schema that already has $path. A schema can hold one .optional() or .default(): keep one."
     }
 }
+
+private fun Schema<*>.isAbsenceNode(): Boolean = this is Schema.Optional<*> || this is Schema.Default<*>
 
 private fun Schema<*>.chain(throughLazy: Boolean): Sequence<Schema<*>> =
     generateSequence(this) { it.wrapped(throughLazy) }

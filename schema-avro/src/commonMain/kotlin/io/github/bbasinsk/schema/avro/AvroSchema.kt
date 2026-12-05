@@ -1,10 +1,8 @@
 package io.github.bbasinsk.schema.avro
 
-import io.github.bbasinsk.schema.Absence
 import io.github.bbasinsk.schema.Field
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.Schema.Primitive
-import io.github.bbasinsk.schema.absence
 import org.apache.avro.Schema as AvroSchema
 import org.apache.avro.Schema.Field as AvroField
 import org.apache.avro.Schema.Type as AvroType
@@ -55,7 +53,9 @@ fun Schema<*>.toAvroSchema(): AvroSchema =
     }
 
 private fun Field<*, *>.toAvroField(): AvroField {
-    // `.optional()` renders as a union led by null, the only shape Avro accepts a null default for.
-    val default = if (schema.absence() is Absence.Null) AvroField.NULL_DEFAULT_VALUE else null
-    return AvroField(name, schema.toAvroSchema(), null, default)
+    val type = schema.toAvroSchema()
+    // Avro accepts a null default only on a union led by null, which `.optional()` renders and a union can too.
+    // TODO(COOK-1702): read `absence()` here once `.default()` values are stated.
+    val nullable = type.type == AvroType.UNION && type.types.first().type == AvroType.NULL
+    return AvroField(name, type, null, if (nullable) AvroField.NULL_DEFAULT_VALUE else null)
 }
