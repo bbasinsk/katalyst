@@ -111,10 +111,10 @@ class SchemaObjectTest {
     }
 
     @Test
-    fun `optional fields under description or omitWhenNull are not required`() {
+    fun `optional fields bare or under description are not required`() {
         val schema: Schema<OptionalRecord> = record(
             field(int().optional().description("Id"), "id") { id },
-            field(string().optional(omitWhenNull = true), "name") { name },
+            field(string().optional(), "name") { name },
             ::OptionalRecord
         )
         assertEquals(emptyList(), schema.toSchemaObject().required)

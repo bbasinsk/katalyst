@@ -73,12 +73,14 @@ class OmitDefaultsTest {
     }
 
     @Test
-    fun `omitWhenNull leaves out one null optional field while other nulls stay explicit`() {
+    fun `explicitNulls decides null optional fields and omitDefaults leaves them alone`() {
         val schema = Schema.record(
-            Schema.field(Schema.double().optional(omitWhenNull = true), "point") { point },
+            Schema.field(Schema.double().optional(), "point") { point },
             Schema.field(Schema.string().optional(), "note") { note },
             ::Reading,
         )
-        assertEquals("""{"note":null}""", schema.encodeToJsonString(Reading(null, null), JsonEncodingConfig(omitDefaults = true)))
+        val value = Reading(null, null)
+        assertEquals("""{"point":null,"note":null}""", schema.encodeToJsonString(value, JsonEncodingConfig(omitDefaults = true)))
+        assertEquals("{}", schema.encodeToJsonString(value, JsonEncodingConfig(explicitNulls = false, omitDefaults = true)))
     }
 }

@@ -22,7 +22,7 @@ sealed interface Schema<A> {
     data class Lazy<A>(val schema: () -> Schema<A>) : Schema<A>
     /** Built by [optional]. See [absence] for what it means. */
     @ConsistentCopyVisibility
-    data class Optional<A> internal constructor(val schema: Schema<A>, val omitWhenNull: Boolean) : Schema<A?> {
+    data class Optional<A> internal constructor(val schema: Schema<A>) : Schema<A?> {
         init {
             schema.requireNoAbsenceNode(this)
         }
@@ -1211,13 +1211,12 @@ inline fun <A, reified B> Schema<A>.orElse(fallback: Schema<B>, crossinline deco
 
 /**
  * Allows `null`. Decoders read a missing or `null` value as `null`, and encoders write `null` unless
- * `JsonEncodingConfig.explicitNulls` is off. With [omitWhenNull], `JsonEncodingConfig.omitDefaults` also leaves the
- * field out when it is `null`.
+ * `JsonEncodingConfig.explicitNulls` is off.
  *
  * @throws IllegalArgumentException when this schema already has an `.optional()` or `.default()`, under any
  * `.description()`, `.format()`, `.transform()`, or `.orElse()`.
  */
-fun <A> Schema<A>.optional(omitWhenNull: Boolean = false): Schema<A?> = Schema.Optional(this, omitWhenNull)
+fun <A> Schema<A>.optional(): Schema<A?> = Schema.Optional(this)
 
 /**
  * Decoders read a missing or `null` value as [default], and `JsonEncodingConfig.omitDefaults` leaves the field out
@@ -1233,7 +1232,7 @@ fun <A : Any> Schema<A>.default(default: A): Schema.Default<A> = Schema.Default(
     level = DeprecationLevel.ERROR
 )
 @Suppress("UnusedReceiverParameter", "unused")
-fun <A : Any> Schema.Default<A>.optional(omitWhenNull: Boolean = false): Schema<A?> =
+fun <A : Any> Schema.Default<A>.optional(): Schema<A?> =
     error("A schema can hold one .optional() or .default()")
 
 @Deprecated(
@@ -1246,12 +1245,12 @@ fun <A : Any> Schema.Default<A>.default(default: A): Schema.Default<A> =
     error("A schema can hold one .optional() or .default()")
 
 @Deprecated(
-    "A null default is what .optional() already does. To leave the field out when null under omitDefaults, use .optional(omitWhenNull = true).",
+    "A null default is what .optional() already does. Drop .default(null). To leave null fields out, set JsonEncodingConfig.explicitNulls = false.",
     level = DeprecationLevel.ERROR
 )
 @Suppress("UnusedReceiverParameter", "unused")
 fun <A : Any> Schema<A?>.default(default: Nothing?): Schema<A?> =
-    error("Use .optional(omitWhenNull = true)")
+    error("Drop .default(null)")
 
 @Deprecated(
     "A nullable schema encodes null, which decodes back as this default. Drop .optional() and keep .default().",

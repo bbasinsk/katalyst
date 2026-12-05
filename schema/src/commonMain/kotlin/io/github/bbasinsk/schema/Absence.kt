@@ -11,8 +11,8 @@ sealed interface Absence {
     /** A missing value is an error. */
     data object Required : Absence
 
-    /** A missing value is `null`. With [omitWhenNull], `omitDefaults` leaves a `null` value out. */
-    data class Null(val omitWhenNull: Boolean) : Absence
+    /** A missing value is `null`. */
+    data object Null : Absence
 
     /** A missing value is [node]'s default. */
     data class Default(val node: Schema.Default<*>) : Absence
@@ -31,25 +31,24 @@ fun Schema<*>.absence(): Absence {
         "${nodes[1].describe()} sits under ${nodes[0].describe()}. A schema can hold one .optional() or .default()."
     }
     return when (val node = nodes.firstOrNull() ?: chain.last()) {
-        is Schema.Optional<*> -> Absence.Null(node.omitWhenNull)
+        is Schema.Optional<*> -> Absence.Null
         is Schema.Default<*> -> Absence.Default(node)
-        is Schema.Empty -> Absence.Null(omitWhenNull = false)
+        is Schema.Empty -> Absence.Null
         else -> Absence.Required
     }
 }
 
 /**
- * Whether `JsonEncodingConfig.omitDefaults` leaves [value] out: it equals the default of a `.default()`, or it is `null`
- * under `.optional(omitWhenNull = true)`. Transforms encode [value] first, so it is compared at the node.
+ * Whether `JsonEncodingConfig.omitDefaults` leaves [value] out: it equals the default of the schema's `.default()`.
+ * Transforms encode [value] first, so it is compared at the node.
  */
 fun Schema<*>.isOmittedDefault(value: Any?): Boolean {
-    // Saves running transform encoders for fields that have no node.
-    if (absence() == Absence.Required) return false
+    // Saves running transform encoders for fields that have no default.
+    if (absence() !is Absence.Default) return false
     var schema: Schema<*> = this
     var current = value
     while (true) {
         schema = when (schema) {
-            is Schema.Optional<*> -> return current == null && schema.omitWhenNull
             is Schema.Default<*> -> return current == schema.default
             is Schema.Transform<*, *> -> {
                 @Suppress("UNCHECKED_CAST")
@@ -87,7 +86,7 @@ private fun Schema<*>.wrapped(throughLazy: Boolean): Schema<*>? = when (this) {
 }
 
 private fun Schema<*>.describe(): String = when (this) {
-    is Schema.Optional<*> -> if (omitWhenNull) ".optional(omitWhenNull = true)" else ".optional()"
+    is Schema.Optional<*> -> ".optional()"
     is Schema.Default<*> -> ".default($default)"
     is Schema.Metadata -> if (metadata.description != null) ".description(…)" else ".format(…)"
     is Schema.Transform<*, *> -> ".transform(…)"

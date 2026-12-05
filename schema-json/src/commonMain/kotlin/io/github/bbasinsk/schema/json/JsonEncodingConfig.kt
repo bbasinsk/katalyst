@@ -5,7 +5,7 @@ import io.github.bbasinsk.schema.isOmittedDefault
 
 data class JsonEncodingConfig(
     val explicitNulls: Boolean = true,
-    /** Leave out record fields whose value equals their `.default()`, and `null` fields under `.optional(omitWhenNull = true)`. */
+    /** Leave out record fields whose value equals their `.default()`. [explicitNulls] decides `null` fields. */
     val omitDefaults: Boolean = false,
     val allowSpecialFloatingPointValues: Boolean = false,
     val printConfig: PrintConfig = PrintConfig.compact

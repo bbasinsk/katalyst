@@ -40,7 +40,7 @@ class AbsenceTest {
             Schema.int().optional().transform({ it }, { it }).optional()
         }
         assertFailsWith<IllegalArgumentException> {
-            Schema.int().optional().orElse(Schema.string()) { it.toIntOrNull() }.optional(omitWhenNull = true)
+            Schema.int().optional().orElse(Schema.string()) { it.toIntOrNull() }.optional()
         }
     }
 
@@ -48,10 +48,10 @@ class AbsenceTest {
     fun `absence reads the one node under any wrapper`() {
         val defaulted = Schema.int().default(42)
         assertEquals(Absence.Required, Schema.int().description("d").absence())
-        assertEquals(Absence.Null(omitWhenNull = false), Schema.int().optional().description("d").absence())
-        assertEquals(Absence.Null(omitWhenNull = true), Schema.int().optional(omitWhenNull = true).absence())
+        assertEquals(Absence.Null, Schema.int().optional().description("d").absence())
+        assertEquals(Absence.Null, Schema.empty().absence())
         assertEquals(Absence.Default(defaulted), defaulted.transform({ it.toString() }, { it.toInt() }).absence())
-        assertEquals(Absence.Null(omitWhenNull = false), Schema.lazy { Schema.int().optional() }.absence())
+        assertEquals(Absence.Null, Schema.lazy { Schema.int().optional() }.absence())
     }
 
     @Test
@@ -62,9 +62,8 @@ class AbsenceTest {
 
     @Test
     fun `isOmittedDefault compares at the node after transforms`() {
-        val tags = Schema.list(Schema.string()).optional(omitWhenNull = true)
-            .transform({ it?.toSet() }, { it?.sorted() })
-        assertTrue(tags.isOmittedDefault(null))
+        val tags = Schema.list(Schema.string()).default(emptyList()).transform({ it.toSet() }, { it.sorted() })
+        assertTrue(tags.isOmittedDefault(emptySet<String>()))
         assertFalse(tags.isOmittedDefault(setOf("a")))
         assertTrue(Schema.int().default(0).description("d").isOmittedDefault(0))
         assertFalse(Schema.int().default(0).isOmittedDefault(1))
