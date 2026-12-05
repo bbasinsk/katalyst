@@ -19,43 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
-      pr: ${{ steps.release.outputs.pr }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-
-  # GITHUB_TOKEN pushed the release PR's head, so its pull request runs wait for approval. Approve them so CI gates it.
-  approve-release-pr-runs:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.pr }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
-        run: |
-          release_head() { gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" -q .commit.sha; }
-          sha=$(release_head)
-          for _ in $(seq 24); do
-            # A newer push to main moved the release PR; its own run approves the new head.
-            if [ "$(release_head)" != "$sha" ]; then echo "$BRANCH moved past $sha"; exit 0; fi
-            build=$(gh run list -R "$GITHUB_REPOSITORY" -w gradle.yml -e pull_request -b "$BRANCH" -c "$sha" -s action_required --json databaseId -q '.[].databaseId')
-            if [ -n "$build" ]; then
-              # Approve every waiting run at this head, so none stays pending and fails when the PR merges.
-              ids=$(gh run list -R "$GITHUB_REPOSITORY" -e pull_request -b "$BRANCH" -c "$sha" -s action_required --json databaseId -q '.[].databaseId')
-              for id in $ids; do gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve"; done
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::No build run awaits approval for $BRANCH at $sha"
-          exit 1
 
   build:
     needs: release-please
