@@ -3,6 +3,7 @@ package io.github.bbasinsk.schema.jsonschema
 import com.networknt.schema.JsonSchemaFactory
 import com.networknt.schema.SpecVersion
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.optional
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

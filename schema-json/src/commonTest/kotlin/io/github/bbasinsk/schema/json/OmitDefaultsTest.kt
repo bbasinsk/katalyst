@@ -1,7 +1,9 @@
 package io.github.bbasinsk.schema.json
 
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.json.kotlinx.encodeToJsonElement
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +17,7 @@ class OmitDefaultsTest {
     }
 
     data class Doc(val title: String, val flag: Boolean, val entries: List<Entry>, val byName: Map<String, Entry>, val shape: Shape)
+    data class Reading(val point: Double?, val note: String?)
 
     private val entrySchema: Schema<Entry> = Schema.record(
         Schema.field(Schema.list(Schema.string()).default(emptyList()), "tags") { tags },
@@ -67,5 +70,17 @@ class OmitDefaultsTest {
     @Test
     fun `sparse encoding decodes back to the original value`() {
         assertEquals(Validation.valid(doc), docSchema.decodeFromJsonString(docSchema.encodeToJsonString(doc, sparse)))
+    }
+
+    @Test
+    fun `explicitNulls decides null optional fields and omitDefaults leaves them alone`() {
+        val schema = Schema.record(
+            Schema.field(Schema.double().optional(), "point") { point },
+            Schema.field(Schema.string().optional(), "note") { note },
+            ::Reading,
+        )
+        val value = Reading(null, null)
+        assertEquals("""{"point":null,"note":null}""", schema.encodeToJsonString(value, JsonEncodingConfig(omitDefaults = true)))
+        assertEquals("{}", schema.encodeToJsonString(value, JsonEncodingConfig(explicitNulls = false, omitDefaults = true)))
     }
 }

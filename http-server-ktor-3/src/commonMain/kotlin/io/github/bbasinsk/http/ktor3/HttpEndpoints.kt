@@ -7,6 +7,7 @@ import io.github.bbasinsk.http.Request
 import io.github.bbasinsk.http.Response
 import io.github.bbasinsk.http.ResponseScope
 import io.github.bbasinsk.http.optional
+import io.github.bbasinsk.schema.optional
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.RoutingRoot
 import io.ktor.utils.io.KtorDsl

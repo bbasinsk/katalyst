@@ -1,9 +1,11 @@
 package io.github.bbasinsk.schema.jsonschema
 
+import io.github.bbasinsk.schema.Absence
 import io.github.bbasinsk.schema.Case
 import io.github.bbasinsk.schema.DefinitionNameResolver
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.Schema.Primitive
+import io.github.bbasinsk.schema.absence
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -49,7 +51,7 @@ data class JsonOptions(
 )
 
 /**
- * With [omitDefaults], records leave fields that are not [Schema.isRequired] (`.default()`, `.optional()`) out of
+ * With [omitDefaults], records leave fields whose [absence] is not [Absence.Required] (`.default()`, `.optional()`) out of
  * `required`, so a model may omit them; decoding fills in the default or `null`. OpenAI strict mode rejects such schemas.
  */
 fun Schema<*>.toJsonSchema(maxRecursionDepth: Int? = null, omitDefaults: Boolean = false): JsonSchema {
@@ -250,7 +252,7 @@ private fun <A> Schema<A>.toJsonSchemaImpl(
                     field.name to field.schema.toJsonSchemaImpl(JsonOptions(), definitions, inlineRefs = false, resolver = resolver, omitDefaults = omitDefaults, unrollState = unrollState)
                 }
 
-                val omittable = if (omitDefaults) unsafeFields.filterNot { it.schema.isRequired() }.map { it.name }.toSet() else emptySet()
+                val omittable = if (omitDefaults) unsafeFields.filterNot { it.schema.absence() == Absence.Required }.map { it.name }.toSet() else emptySet()
 
                 val computedRecordSchema = JsonSchema(
                     type = listOf("object"),

@@ -54,7 +54,8 @@ fun Schema<*>.toAvroSchema(): AvroSchema =
 
 private fun Field<*, *>.toAvroField(): AvroField {
     val type = schema.toAvroSchema()
-    // `.optional()` under any wrapper renders as a union led by null, the only shape Avro accepts a null default for.
-    val optional = type.type == AvroType.UNION && type.types.first().type == AvroType.NULL
-    return AvroField(name, type, null, if (optional) AvroField.NULL_DEFAULT_VALUE else null)
+    // Avro accepts a null default only on a union led by null, which `.optional()` renders and a union can too.
+    // TODO(COOK-1702): read `absence()` here once `.default()` values are stated.
+    val nullable = type.type == AvroType.UNION && type.types.first().type == AvroType.NULL
+    return AvroField(name, type, null, if (nullable) AvroField.NULL_DEFAULT_VALUE else null)
 }

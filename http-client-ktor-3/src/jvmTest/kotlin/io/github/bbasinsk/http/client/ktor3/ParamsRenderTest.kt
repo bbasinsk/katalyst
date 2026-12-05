@@ -4,6 +4,7 @@ import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.http.render
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import kotlin.test.Test
 import kotlin.test.assertEquals

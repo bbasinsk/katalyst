@@ -1,6 +1,7 @@
 package io.github.bbasinsk.schema.jsonschema
 
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.patchSchema
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

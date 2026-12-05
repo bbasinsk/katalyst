@@ -3,6 +3,7 @@ package io.github.bbasinsk.schema.jsonschema
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.Schema.Companion.field
 import io.github.bbasinsk.schema.Schema.Companion.record
+import io.github.bbasinsk.schema.optional
 import kotlinx.serialization.json.*
 import kotlin.test.Test
 import kotlin.test.assertEquals

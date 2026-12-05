@@ -5,7 +5,9 @@ import io.github.bbasinsk.schema.Schema.Companion.field
 import io.github.bbasinsk.schema.Schema.Companion.int
 import io.github.bbasinsk.schema.Schema.Companion.record
 import io.github.bbasinsk.schema.Schema.Companion.string
+import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.kotlin.duration
+import io.github.bbasinsk.schema.optional
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
@@ -109,10 +111,10 @@ class SchemaObjectTest {
     }
 
     @Test
-    fun `optional fields under description or default are not required`() {
+    fun `optional fields bare or under description are not required`() {
         val schema: Schema<OptionalRecord> = record(
             field(int().optional().description("Id"), "id") { id },
-            field(string().optional().default(null), "name") { name },
+            field(string().optional(), "name") { name },
             ::OptionalRecord
         )
         assertEquals(emptyList(), schema.toSchemaObject().required)

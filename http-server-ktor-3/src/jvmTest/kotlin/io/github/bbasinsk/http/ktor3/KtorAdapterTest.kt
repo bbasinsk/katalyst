@@ -5,10 +5,14 @@ import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.java.instant
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.transform
 import io.github.bbasinsk.tuple.tupleValues
 import io.ktor.client.request.*
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -219,6 +223,36 @@ class KtorAdapterTest {
 
         val response = client.get("/items/2000-01-01T00%3A00%3A00Z")
         assertEquals("2000-01-01T00:00:00Z", response.bodyAsText())
+    }
+
+    @Test
+    fun multipartFieldsTakeTheirAbsenceRuleOnlyWhenTheirPartIsMissing() = testApplication {
+        data class Upload(val name: String, val port: Int, val note: String?)
+
+        val uploadSchema = Schema.record(
+            Schema.field(Schema.string(), "name") { name },
+            Schema.field(Schema.int().default(42), "port") { port },
+            Schema.field(Schema.string().optional(), "note") { note },
+            ::Upload
+        )
+
+        val api = Http.post { Root / "upload" }
+            .input { multipart { uploadSchema } }
+            .output { status(Ok) { plain { string() } } }
+
+        application {
+            endpoints {
+                handle(api) { request -> success(request.input.toString()) }
+            }
+        }
+
+        val missing = client.submitFormWithBinaryData("/upload", formData { append("name", "x") })
+        assertEquals(200, missing.status.value)
+        assertEquals("Upload(name=x, port=42, note=null)", missing.bodyAsText())
+
+        val malformed = client.submitFormWithBinaryData("/upload", formData { append("name", "x"); append("port", "abc") })
+        assertEquals(422, malformed.status.value)
+        assertContains(malformed.bodyAsText(), "port")
     }
 
     @Test

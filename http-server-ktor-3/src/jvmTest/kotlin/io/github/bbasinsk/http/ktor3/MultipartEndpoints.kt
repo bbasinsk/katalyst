@@ -2,6 +2,7 @@ package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.HttpEndpointGroup
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.optional
 
 data class MultipartInput(
     val id: PersonId?,

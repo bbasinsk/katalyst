@@ -4,7 +4,9 @@ import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserialize
 import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserializeIgnoringSchemaId
 import io.github.bbasinsk.schema.avro.BinarySerialization.serialize
+import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.java.uuid
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import org.junit.Test
 import java.util.UUID
@@ -118,6 +120,16 @@ class BinarySerdeTest {
     fun `string record map`() {
         val value = mapOf("a" to RecordSmall(1L, "a"), "b" to RecordSmall(2L, "b"))
         assertValid(value, Schema.recordMap().serializeAndDeserialize(value))
+    }
+
+    @Test
+    fun `missing value takes the default`() {
+        assertValid(42, Schema.int().default(42).deserializeIgnoringSchemaId(null))
+    }
+
+    @Test
+    fun `missing optional value is null`() {
+        assertValid(null, Schema.string().optional().deserializeIgnoringSchemaId(null))
     }
 
     private fun <A> Schema<A>.serializeAndDeserialize(

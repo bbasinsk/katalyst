@@ -1,10 +1,11 @@
 package io.github.bbasinsk.schema.json
 
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.isOmittedDefault
 
 data class JsonEncodingConfig(
     val explicitNulls: Boolean = true,
-    /** Leave out record fields declared with `.default()` whose value equals that default. */
+    /** Leave out record fields whose value equals their `.default()`. [explicitNulls] decides `null` fields. */
     val omitDefaults: Boolean = false,
     val allowSpecialFloatingPointValues: Boolean = false,
     val printConfig: PrintConfig = PrintConfig.compact
@@ -23,11 +24,4 @@ data class JsonEncodingConfig(
 
 /** Whether a record field holding [value] under [schema] is left out of the encoding. */
 fun JsonEncodingConfig.skipsField(schema: Schema<*>, value: Any?): Boolean =
-    (!explicitNulls && value == null) || (omitDefaults && schema.isAtDefault(value))
-
-private fun Schema<*>.isAtDefault(value: Any?): Boolean = when (this) {
-    is Schema.Default -> value == default
-    is Schema.Metadata -> schema.isAtDefault(value)
-    is Schema.Lazy -> schema().isAtDefault(value)
-    else -> false
-}
+    (!explicitNulls && value == null) || (omitDefaults && schema.isOmittedDefault(value))
