@@ -22,9 +22,7 @@ class AbsenceTest {
 
     @Test
     fun `a second default fails`() {
-        // The direct chain does not compile, so widen the static type to reach the runtime check.
-        val defaulted: Schema<String> = Schema.string().default("a")
-        assertFailsWith<IllegalArgumentException> { defaulted.default("b") }
+        assertFailsWith<IllegalArgumentException> { Schema.string().default("a").default("b") }
         assertFailsWith<IllegalArgumentException> { Schema.string().default("a").description("d").default("b") }
     }
 

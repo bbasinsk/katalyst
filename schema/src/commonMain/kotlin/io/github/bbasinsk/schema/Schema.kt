@@ -1236,24 +1236,7 @@ fun <A : Any> Schema.Default<A>.optional(): Schema<A?> =
     error("A schema can hold one .optional() or .default()")
 
 @Deprecated(
-    "The inner default never applies. Keep one .default().",
-    level = DeprecationLevel.ERROR
-)
-@JvmName("defaultOfDefault")
-@Suppress("UnusedReceiverParameter", "unused")
-fun <A : Any> Schema.Default<A>.default(default: A): Schema.Default<A> =
-    error("A schema can hold one .optional() or .default()")
-
-@Deprecated(
-    "A null default is what .optional() already does. Drop .default(null). To leave null fields out, set JsonEncodingConfig.explicitNulls = false.",
-    level = DeprecationLevel.ERROR
-)
-@Suppress("UnusedReceiverParameter", "unused")
-fun <A : Any> Schema<A?>.default(default: Nothing?): Schema<A?> =
-    error("Drop .default(null)")
-
-@Deprecated(
-    "A nullable schema encodes null, which decodes back as this default. Drop .optional() and keep .default().",
+    ".optional() already reads a missing value as null. For a null default, drop .default(null). For a non-null default, drop .optional() and keep .default().",
     level = DeprecationLevel.ERROR
 )
 @JvmName("defaultNonNullOfNullable")
