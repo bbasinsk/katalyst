@@ -6,6 +6,7 @@ import io.github.bbasinsk.http.auth
 import io.github.bbasinsk.http.optional
 import io.github.bbasinsk.http.or
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.transform
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.encodeToJsonElement

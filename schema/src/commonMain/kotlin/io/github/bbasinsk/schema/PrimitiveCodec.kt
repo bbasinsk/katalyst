@@ -6,8 +6,9 @@ package io.github.bbasinsk.schema
 @Suppress("UNCHECKED_CAST")
 fun <A> Schema<A>.decodePrimitiveString(str: String?): Result<A> =
     when (this) {
-        is Schema.Default -> str?.let { schema.decodePrimitiveString(it).recoverCatching { default } } ?: Result.success(default)
-        is Schema.Optional<*> -> str?.let { schema.decodePrimitiveString(it).recoverCatching { null } as Result<A> } ?: Result.success(null as A)
+        // A missing value takes the absence rule. A present value that fails to decode is an error.
+        is Schema.Default -> str?.let { schema.decodePrimitiveString(it) } ?: Result.success(default)
+        is Schema.Optional<*> -> str?.let { schema.decodePrimitiveString(it) as Result<A> } ?: Result.success(null as A)
         is Schema.Empty -> Result.success(null as A)
         is Schema.Metadata -> schema.decodePrimitiveString(str)
         is Schema.Lazy -> schema().decodePrimitiveString(str)

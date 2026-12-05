@@ -1,9 +1,11 @@
 package io.github.bbasinsk.http.openapi
 
 import io.github.bbasinsk.http.*
+import io.github.bbasinsk.schema.Absence
 import io.github.bbasinsk.schema.Case
 import io.github.bbasinsk.schema.DefinitionNameResolver
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.absence
 import io.github.bbasinsk.schema.json.kotlinx.encodeToJsonElement
 
 private fun <V> Map<String, V>.sortedByKey(): Map<String, V> =
@@ -153,7 +155,7 @@ private fun <A> ParamSchema<A>.toParameter(`in`: String, resolver: DefinitionNam
         name = this.name(),
         `in` = `in`,
         description = this.description(),
-        required = this.schema().isRequired(),
+        required = this.schema().absence() == Absence.Required,
         deprecated = this.deprecatedReason() != null,
         schema = this.schema().toSchemaObject(OutputOptions(), resolver),
         examples = examples().mapValues { (key, value) ->
@@ -173,7 +175,7 @@ private fun <A> requestBody(request: BodySchema<A>, resolver: DefinitionNameReso
                 },
                 resolver = resolver
             ),
-            required = request.schema().isRequired(),
+            required = request.schema().absence() == Absence.Required,
             description = request.description()
         )
     }
@@ -542,8 +544,8 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
                     type = "object",
                     nullable = field.nullable,
                     properties = properties,
-                    // Nullable means `.optional()` under any wrapper (description, default, transform), which decodes a missing field as null.
-                    required = properties.filterValues { it.nullable != true }.keys.toList(),
+                    // TODO(COOK-1702): leave `.default()` fields out of `required` once their default is stated.
+                    required = unsafeFields.filter { it.schema.absence() !is Absence.Null }.map { it.name },
                     propertyOrdering = if (outputOptions.usePropertyOrdering) unsafeFields.map { it.name } else null
                 )
             }

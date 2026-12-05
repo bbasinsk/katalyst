@@ -4,6 +4,7 @@ import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.Schema.Companion.case
 import io.github.bbasinsk.schema.json.decodeFromJsonString
 import io.github.bbasinsk.schema.json.kotlinx.decodeFromJsonString as kotlinxDecodeFromJsonString
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import kotlinx.serialization.json.Json
 import kotlin.test.Test

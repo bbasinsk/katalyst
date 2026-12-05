@@ -20,9 +20,23 @@ sealed interface Schema<A> {
     data object Bytes : Schema<ByteArray>
     data object Dynamic : Schema<JsonValue>
     data class Lazy<A>(val schema: () -> Schema<A>) : Schema<A>
-    data class Optional<A>(val schema: Schema<A>) : Schema<A?>
+    /** Built by [optional]. See [absence] for what it means. */
+    @ConsistentCopyVisibility
+    data class Optional<A> internal constructor(val schema: Schema<A>, val omitWhenNull: Boolean) : Schema<A?> {
+        init {
+            schema.requireNoAbsenceNode(if (omitWhenNull) ".optional(omitWhenNull = true)" else ".optional()")
+        }
+    }
+
     data class Metadata<A>(val schema: Schema<A>, val metadata: FieldMetadata) : Schema<A>
-    data class Default<A>(val schema: Schema<A>, val default: A) : Schema<A>
+
+    /** Built by [default]. See [absence] for what it means. */
+    @ConsistentCopyVisibility
+    data class Default<A : Any> internal constructor(val schema: Schema<A>, val default: A) : Schema<A> {
+        init {
+            schema.requireNoAbsenceNode(".default($default)")
+        }
+    }
     /** A list. With a [key], items are unique by key and [Patch] upserts and removes them by key. */
     data class Collection<A>(val itemSchema: Schema<A>, val key: ((A) -> String)? = null) : Schema<List<A>>
     data class StringMap<B>(val valueSchema: Schema<B>) : Schema<Map<String, B>>
@@ -59,12 +73,6 @@ sealed interface Schema<A> {
         fun unsafeConstruct(values: List<Any?>): A
     }
 
-    /**
-     * Allows `null`. Decoders read a missing or `null` field as `null`, and encoders write `null` unless
-     * `JsonEncodingConfig.explicitNulls` is off. Add `.default(null)` so `JsonEncodingConfig.omitDefaults`
-     * leaves just this field out when it is `null`.
-     */
-    fun optional(): Schema<A?> = Optional(this)
     fun description(description: String) = Metadata(this, FieldMetadata(description = description))
     fun format(format: String) = Metadata(this, FieldMetadata(format = format))
 
@@ -83,23 +91,6 @@ sealed interface Schema<A> {
         is Optional<*> -> schema.isPrimitive()
         is OrElse<*, *> -> preferred.isPrimitive()
         is Transform<A, *> -> schema.isPrimitive()
-    }
-
-    fun isRequired(): Boolean = when (this) {
-        is Bytes -> true
-        is Dynamic -> true
-        is Default -> false
-        is Empty -> false
-        is Union -> true
-        is Record -> true
-        is Primitive -> true
-        is StringMap<*> -> true
-        is Collection<*> -> true
-        is Metadata -> schema.isRequired()
-        is Optional<*> -> false
-        is Lazy<*> -> schema().isRequired()
-        is OrElse<*, *> -> preferred.isRequired()
-        is Transform<*, *> -> schema.isRequired()
     }
 
     fun collectionItemSchema(): Schema<*>? = when (this) {
@@ -1219,17 +1210,54 @@ inline fun <A, reified B> Schema<A>.orElse(fallback: Schema<B>, crossinline deco
     Schema.OrElse(this, fallback, metadataFromType<B>()) { runCatching { decode(it) } }
 
 /**
- * Decoders read a missing or `null` field as [default], and `JsonEncodingConfig.omitDefaults` leaves the field out
- * when it equals [default].
+ * Allows `null`. Decoders read a missing or `null` value as `null`, and encoders write `null` unless
+ * `JsonEncodingConfig.explicitNulls` is off. With [omitWhenNull], `JsonEncodingConfig.omitDefaults` also leaves the
+ * field out when it is `null`.
+ *
+ * @throws IllegalArgumentException when this schema already has an `.optional()` or `.default()`, under any
+ * `.description()`, `.format()`, `.transform()`, or `.orElse()`.
  */
-fun <A : Any> Schema<A>.default(default: A): Schema<A> = Schema.Default(this, default)
+fun <A> Schema<A>.optional(omitWhenNull: Boolean = false): Schema<A?> = Schema.Optional(this, omitWhenNull)
 
-/** Makes `null` the default of an [Schema.optional] field, so `JsonEncodingConfig.omitDefaults` leaves it out when `null`. */
-fun <A : Any> Schema<A?>.default(default: Nothing?): Schema<A?> = Schema.Default(this, default)
+/**
+ * Decoders read a missing or `null` value as [default], and `JsonEncodingConfig.omitDefaults` leaves the field out
+ * when it equals [default].
+ *
+ * @throws IllegalArgumentException when this schema already has an `.optional()` or `.default()`, under any
+ * `.description()`, `.format()`, `.transform()`, or `.orElse()`.
+ */
+fun <A : Any> Schema<A>.default(default: A): Schema.Default<A> = Schema.Default(this, default)
 
 @Deprecated(
-    "A nullable schema encodes null, which decodes back as this default. Drop .optional(), or use .default(null).",
+    "The default never applies: .optional() reads a missing value as null first. Use .optional() alone, or .default() alone.",
+    level = DeprecationLevel.ERROR
+)
+@Suppress("UnusedReceiverParameter", "unused")
+fun <A : Any> Schema.Default<A>.optional(omitWhenNull: Boolean = false): Schema<A?> =
+    error("A schema can hold one .optional() or .default()")
+
+@Deprecated(
+    "The inner default never applies. Keep one .default().",
+    level = DeprecationLevel.ERROR
+)
+@JvmName("defaultOfDefault")
+@Suppress("UnusedReceiverParameter", "unused")
+fun <A : Any> Schema.Default<A>.default(default: A): Schema.Default<A> =
+    error("A schema can hold one .optional() or .default()")
+
+@Deprecated(
+    "A null default is what .optional() already does. To leave the field out when null under omitDefaults, use .optional(omitWhenNull = true).",
+    level = DeprecationLevel.ERROR
+)
+@Suppress("UnusedReceiverParameter", "unused")
+fun <A : Any> Schema<A?>.default(default: Nothing?): Schema<A?> =
+    error("Use .optional(omitWhenNull = true)")
+
+@Deprecated(
+    "A nullable schema encodes null, which decodes back as this default. Drop .optional() and keep .default().",
     level = DeprecationLevel.ERROR
 )
 @JvmName("defaultNonNullOfNullable")
-fun <A : Any> Schema<A?>.default(default: A): Schema<A?> = Schema.Default(this, default)
+@Suppress("UnusedReceiverParameter", "unused")
+fun <A : Any> Schema<A?>.default(default: A): Schema<A?> =
+    error("A schema can hold one .optional() or .default()")

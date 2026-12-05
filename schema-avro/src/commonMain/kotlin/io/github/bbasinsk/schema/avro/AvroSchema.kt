@@ -1,8 +1,10 @@
 package io.github.bbasinsk.schema.avro
 
+import io.github.bbasinsk.schema.Absence
 import io.github.bbasinsk.schema.Field
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.Schema.Primitive
+import io.github.bbasinsk.schema.absence
 import org.apache.avro.Schema as AvroSchema
 import org.apache.avro.Schema.Field as AvroField
 import org.apache.avro.Schema.Type as AvroType
@@ -53,8 +55,7 @@ fun Schema<*>.toAvroSchema(): AvroSchema =
     }
 
 private fun Field<*, *>.toAvroField(): AvroField {
-    val type = schema.toAvroSchema()
-    // `.optional()` under any wrapper renders as a union led by null, the only shape Avro accepts a null default for.
-    val optional = type.type == AvroType.UNION && type.types.first().type == AvroType.NULL
-    return AvroField(name, type, null, if (optional) AvroField.NULL_DEFAULT_VALUE else null)
+    // `.optional()` renders as a union led by null, the only shape Avro accepts a null default for.
+    val default = if (schema.absence() is Absence.Null) AvroField.NULL_DEFAULT_VALUE else null
+    return AvroField(name, schema.toAvroSchema(), null, default)
 }

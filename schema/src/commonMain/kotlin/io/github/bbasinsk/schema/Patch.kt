@@ -208,7 +208,7 @@ private class Derivation {
             {
                 kept.map { field ->
                     // A field patch left out or written as null keeps the field. A null value is `{"op":"set","value":null}`.
-                    val patch = Schema.Default(derive(field.schema, emptySet()) as Schema<Any?>, Patch.Keep)
+                    val patch = Schema.Default(derive(field.schema, emptySet()) as Schema<Any>, Patch.Keep)
                     patchField(field.name, patch) { (it as Patch.Fields<*>).fields[field.name] ?: Patch.Keep }
                 }
             },

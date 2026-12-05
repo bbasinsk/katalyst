@@ -6,6 +6,7 @@ import io.github.bbasinsk.schema.PatchResult
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.applyPatch
 import io.github.bbasinsk.schema.diff
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.patchSchema
 import io.github.bbasinsk.validation.Validation
 import io.github.bbasinsk.validation.getOrNull

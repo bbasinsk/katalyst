@@ -9,6 +9,7 @@ import io.github.bbasinsk.http.auth
 import io.github.bbasinsk.http.ktor3.endpoints
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.transform
 import io.github.bbasinsk.tuple.tupleValues
 import io.ktor.client.HttpClient

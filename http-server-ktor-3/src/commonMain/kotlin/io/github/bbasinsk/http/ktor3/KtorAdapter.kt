@@ -246,7 +246,7 @@ private fun <A> PartData?.receivePart(schema: Schema<A>): Validation<String, A> 
             }
         }
 
-        is Schema.Default -> receivePart(schema.schema)
+        is Schema.Default -> if (this == null) Validation.valid(schema.default) else receivePart(schema.schema)
         is Schema.Empty -> Validation.valid(null as A)
         is Schema.Lazy -> receivePart(schema.schema())
         is Schema.Metadata -> receivePart(schema.schema)

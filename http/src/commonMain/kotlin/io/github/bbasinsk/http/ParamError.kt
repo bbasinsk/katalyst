@@ -1,6 +1,7 @@
 package io.github.bbasinsk.http
 
 import io.github.bbasinsk.schema.Schema
+import io.github.bbasinsk.schema.optional
 
 data class ParamError(
     val source: Source,

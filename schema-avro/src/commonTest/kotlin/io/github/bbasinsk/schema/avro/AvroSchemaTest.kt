@@ -2,6 +2,7 @@ package io.github.bbasinsk.schema.avro
 
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.default
+import io.github.bbasinsk.schema.optional
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -43,11 +44,11 @@ class AvroSchemaTest {
     }
 
     @Test
-    fun `optional fields under description or default default to null`() {
+    fun `optional fields under description or omitWhenNull default to null`() {
         val schema = with(Schema) {
             record(
                 field(long().optional().description("A"), "a") { a },
-                field(string().optional().default(null), "b") { b },
+                field(string().optional(omitWhenNull = true), "b") { b },
                 ::RecordOptional
             )
         }

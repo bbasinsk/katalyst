@@ -82,8 +82,9 @@ object ConfigParser {
             is Schema.Collection<*> -> parseList(parser, conf) as Validation<ConfigParseError, A>
             is Schema.Lazy -> parse(parser.schema(), conf)
             is Schema.Metadata -> parse(parser.schema, conf)
-            is Schema.Optional<*> -> parse(parser.schema, conf)
-                .orElse { valid(null) } as Validation<ConfigParseError, A>
+            // A missing value takes the absence rule. A present value that fails to parse is an error.
+            is Schema.Optional<*> ->
+                (if (conf.value == null) valid(null) else parse(parser.schema, conf)) as Validation<ConfigParseError, A>
 
             is Schema.OrElse<A, *> -> parse(parser.preferred, conf).orElse { errors ->
                 parse(parser.fallback, conf).andThen { b ->
@@ -99,7 +100,7 @@ object ConfigParser {
                 }
             }
 
-            is Schema.Default -> parse(parser.schema, conf).orElse { valid(parser.default) }
+            is Schema.Default -> if (conf.value == null) valid(parser.default) else parse(parser.schema, conf)
             is Schema.Bytes -> conf.getString().mapValid { it.toByteArray() }  as Validation<ConfigParseError, A>
             is Schema.Primitive -> parsePrimitive(parser, conf)
             is Schema.StringMap<*> -> parseStringMap(parser, conf) as Validation<ConfigParseError, A>

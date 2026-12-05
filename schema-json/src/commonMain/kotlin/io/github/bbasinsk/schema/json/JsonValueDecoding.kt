@@ -35,7 +35,7 @@ private fun <A> Validation.Companion.decode(
         is Schema.Lazy<A> -> decode(schema.schema(), value, path)
         is Schema.Metadata -> decode(schema.schema, value, path)
         is Schema.Primitive -> decodePrimitive(schema, value, path)
-        is Schema.Default -> decodeDefault(schema, value, path)
+        is Schema.Default<*> -> decodeDefault(schema as Schema.Default<Any>, value, path) as Validation<InvalidJson, A>
         is Schema.Optional<*> -> decodeOptional(schema, value, path) as Validation<InvalidJson, A>
         is Schema.OrElse<A, *> -> decode(schema.preferred, value, path).orElse { preferredErrors ->
             decode(schema.fallback, value, path).andThen { b ->
@@ -101,7 +101,7 @@ private fun <A> Validation.Companion.decodeOptional(
 ): Validation<InvalidJson, A?> =
     if (value is JsonValue.Null) valid(null) else decode(schema.schema, value, path)
 
-private fun <A> Validation.Companion.decodeDefault(
+private fun <A : Any> Validation.Companion.decodeDefault(
     schema: Schema.Default<A>,
     value: JsonValue,
     path: ArrayList<Segment>

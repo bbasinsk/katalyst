@@ -4,6 +4,7 @@ import io.github.bbasinsk.schema.JsonValue
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.json.JsonEncodingConfig
 import io.github.bbasinsk.schema.json.encodeToJsonString
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import kotlinx.serialization.json.Json
 import kotlin.test.Test

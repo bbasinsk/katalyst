@@ -3,6 +3,7 @@ package io.github.bbasinsk.schema.json
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.json.kotlinx.encodeToJsonElement
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,9 +73,9 @@ class OmitDefaultsTest {
     }
 
     @Test
-    fun `default null leaves out one null optional field while other nulls stay explicit`() {
+    fun `omitWhenNull leaves out one null optional field while other nulls stay explicit`() {
         val schema = Schema.record(
-            Schema.field(Schema.double().optional().default(null), "point") { point },
+            Schema.field(Schema.double().optional(omitWhenNull = true), "point") { point },
             Schema.field(Schema.string().optional(), "note") { note },
             ::Reading,
         )

@@ -6,6 +6,7 @@ import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.java.instant
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.transform
 import io.github.bbasinsk.tuple.tupleValues
 import io.ktor.client.request.*

@@ -4,6 +4,7 @@ import io.github.bbasinsk.schema.JsonValue
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.Schema.Companion.case
 import io.github.bbasinsk.schema.default
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.orElse
 import io.github.bbasinsk.schema.transform
 import io.github.bbasinsk.validation.Validation
@@ -138,6 +139,17 @@ class JsonValueDecodingTest {
     fun `round-trip default from null`() {
         val schema = Schema.int().default(42)
         assertEquals(Validation.valid(42), schema.decodeFromJsonString("null"))
+    }
+
+    @Test
+    fun `missing field takes the default and a missing optional field is null`() {
+        data class Settings(val port: Int, val name: String?)
+        val schema = Schema.record(
+            Schema.field(Schema.int().default(42), "port") { port },
+            Schema.field(Schema.string().optional(), "name") { name },
+            ::Settings,
+        )
+        assertEquals(Validation.valid(Settings(42, null)), schema.decodeFromJsonString("{}"))
     }
 
     @Test

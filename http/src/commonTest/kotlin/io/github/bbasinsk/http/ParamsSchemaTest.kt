@@ -4,6 +4,7 @@ package io.github.bbasinsk.http
 
 import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.kotlin.uuid
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -112,17 +113,22 @@ class ParamsSchemaTest {
     }
 
     @Test
-    fun `optional and default query values retain their decoding fallbacks`() {
+    fun `optional and default query values fall back only when missing`() {
         val params = Root.withQuery(param("optional") { int().optional() })
             .withQuery(param("default") { int().default(9) })
 
-        val result = params.parse(
-            mutableListOf(),
-            emptyMap(),
-            mapOf("optional" to listOf("not-an-int"), "default" to listOf("not-an-int"))
+        assertEquals(Validation.valid(null to 9), params.parse(mutableListOf(), emptyMap(), emptyMap()))
+        assertEquals(
+            Validation.invalid(
+                ParamError(ParamError.Source.Query, "optional", "Provide a value of type Int.", null),
+                ParamError(ParamError.Source.Query, "default", "Provide a value of type Int.", null),
+            ),
+            params.parse(
+                mutableListOf(),
+                emptyMap(),
+                mapOf("optional" to listOf("not-an-int"), "default" to listOf("not-an-int"))
+            )
         )
-
-        assertEquals(Validation.valid(null to 9), result)
     }
 
     @Test

@@ -5,6 +5,7 @@ import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.kotlin.duration
 import io.github.bbasinsk.schema.kotlin.instant
 import io.github.bbasinsk.schema.kotlin.uuid
+import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.schema.orElse
 import io.github.bbasinsk.schema.transform
 import kotlinx.serialization.json.Json

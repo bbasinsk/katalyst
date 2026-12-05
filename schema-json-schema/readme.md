@@ -5,6 +5,7 @@ Convert a `Schema` to JSON Schema with `toJsonSchema()`.
 ```kotlin
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.jsonschema.toJsonSchema
+import io.github.bbasinsk.schema.optional
 
 val schema = Schema.string()
     .format("duration")
