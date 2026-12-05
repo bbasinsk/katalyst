@@ -98,6 +98,11 @@ data class SchemaObject(
     val discriminator: DiscriminatorObject? = null,
     val additionalProperties: SchemaObject? = null,
     val description: String? = null, // TODO
+    /**
+     * Schemas a decoder tries, in order, when a value does not match this one, from `orElse`. A union
+     * with fallbacks is open: a case it does not list decodes into a fallback instead of failing.
+     */
+    @SerialName("x-katalyst-fallbacks") val fallbacks: List<SchemaObject>? = null,
 )
 
 @Serializable

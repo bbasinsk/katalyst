@@ -219,7 +219,13 @@ private fun <A> Schema<A>.toContentTypeObject(
         is Schema.Lazy -> schema().toContentTypeObject(contentType, examples, resolver)
         is Schema.Metadata -> schema.toContentTypeObject(contentType, examples, resolver)
         is Schema.Optional<*> -> schema.toContentTypeObject(contentType, examples, resolver)
-        is Schema.OrElse<A, *> -> preferred.toContentTypeObject(contentType, examples, resolver)
+        is Schema.OrElse<A, *> -> mapOf(
+            contentType to MediaTypeObject(
+                schema = toSchemaObjectImpl(FieldOptions(ref = true), OutputOptions(), resolver),
+                examples = examples.ifEmpty { null }
+            )
+        )
+
         is Schema.Primitive -> mapOf(
             contentType to MediaTypeObject(
                 schema = toSchemaObjectImpl(FieldOptions(ref = true), OutputOptions(), resolver),
@@ -325,6 +331,8 @@ data class OutputOptions(
     val useAnyOf: Boolean = false,
     val usePropertyOrdering: Boolean = false,
     val supportsStringFormat: (String) -> Boolean = { true },
+    // Whether `x-` keys are allowed, such as `x-katalyst-fallbacks`
+    val supportsVendorExtensions: Boolean = true,
     val maxRecursionDepth: Int? = null,
 ) {
     init {
@@ -337,6 +345,7 @@ data class OutputOptions(
             useAnyOf = true, // Does not support oneOf / discriminator
             usePropertyOrdering = true, // https://cloud.google.com/vertex-ai/generative-ai/docs/multimodal/control-generated-output#fields
             maxRecursionDepth = 4, // balances schema size vs nesting depth for Gemini structured output
+            supportsVendorExtensions = false, // Rejects unknown fields
             supportsStringFormat = {
                 when (it) {
                     // https://ai.google.dev/api/caching#Schema
@@ -415,7 +424,15 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
                 description = field.description
             )
 
-        is Schema.OrElse<A, *> -> preferred.toSchemaObjectImpl(field, outputOptions, resolver, unrollState)
+        is Schema.OrElse<A, *> ->
+            if (outputOptions.supportsVendorExtensions) {
+                // OpenAPI 3.0 ignores every key beside `$ref`, so the preferred schema renders inline to carry its fallbacks.
+                val inline = preferred.toSchemaObjectImpl(field.copy(ref = false), outputOptions, resolver, unrollState)
+                val fallback = fallback.toSchemaObjectImpl(FieldOptions(ref = !outputOptions.inlineRefs), outputOptions, resolver, unrollState)
+                inline.copy(fallbacks = inline.fallbacks.orEmpty() + fallback)
+            } else {
+                preferred.toSchemaObjectImpl(field, outputOptions, resolver, unrollState)
+            }
 
         is Schema.Transform<*, *> -> when {
             metadata.name.lowercase() == "uuid" && outputOptions.supportsStringFormat("uuid") ->
@@ -591,7 +608,8 @@ private fun Schema<*>.byRefName(
         is Schema.Collection<*> -> itemSchema.byRefName(nullable = nullable, outputOptions = outputOptions, resolver = resolver)
         is Schema.Default -> schema.byRefName(nullable = nullable, outputOptions = outputOptions, resolver = resolver)
         is Schema.Optional<*> -> schema.byRefName(nullable = true, outputOptions = outputOptions, resolver = resolver)
-        is Schema.OrElse<*, *> -> preferred.byRefName(outputOptions = outputOptions, resolver = resolver)
+        is Schema.OrElse<*, *> -> preferred.byRefName(outputOptions = outputOptions, resolver = resolver) +
+            if (outputOptions.supportsVendorExtensions) fallback.byRefName(outputOptions = outputOptions, resolver = resolver) else emptyMap()
         is Schema.Primitive -> emptyMap()
         is Schema.StringMap<*> -> valueSchema.byRefName(nullable = nullable, outputOptions = outputOptions, resolver = resolver)
         is Schema.Transform<*, *> -> schema.byRefName(nullable = nullable, outputOptions = outputOptions, resolver = resolver)
