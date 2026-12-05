@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.9.0...katalyst-v0.10.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* Katalyst no longer publishes iosX64 artifacts. Build for iosSimulatorArm64 on Apple silicon instead.
+
+### Build System
+
+* publish fewer files to Maven Central ([#156](https://github.com/bbasinsk/katalyst/issues/156)) ([6318349](https://github.com/bbasinsk/katalyst/commit/63183497c41f7d0c392cf56c2c130edfd0d8f7ec))
+
 ## [0.9.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.8.1...katalyst-v0.9.0) (2026-12-05)
 
 
