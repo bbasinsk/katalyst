@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.9.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.8.1...katalyst-v0.9.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **schema:** Schema.default moved from a member to an extension in io.github.bbasinsk.schema. Files outside that package must import io.github.bbasinsk.schema.default, and callers must recompile. Generic callers of Schema<T>.default(t) need T : Any.
+* **http:** the Response.success, Response.error and Response.streaming* companion factories are removed. In a handler, call success(...), error(...) or streaming*(...) without the Response prefix. HttpEndpoint.handle now has a ResponseScope<Error, Output> receiver; run a handler with HttpEndpoint.respond(request).
+* published libraries and the OpenAPI Gradle plugin now target Java 21. Consumers need JDK 21 or later, including the Gradle daemon that loads the plugin.
+
+### Features
+
+* **http:** type handler responses to the endpoint ([#150](https://github.com/bbasinsk/katalyst/issues/150)) ([54cbb7c](https://github.com/bbasinsk/katalyst/commit/54cbb7c549140960a2f072b3ba40614841f371be))
+* **schema:** allow one .optional() or .default() per schema ([#153](https://github.com/bbasinsk/katalyst/issues/153)) ([9809207](https://github.com/bbasinsk/katalyst/commit/9809207fdf29d4604496551af440dbb45f3c0ba4))
+
+
+### Bug Fixes
+
+* **http:** keep error(value) unambiguous when the endpoint error type is Any? ([#151](https://github.com/bbasinsk/katalyst/issues/151)) ([a503745](https://github.com/bbasinsk/katalyst/commit/a5037457ed4a6974ec9747826cebd3cac555a939))
+* **openapi:** mark union schemas as type object ([#152](https://github.com/bbasinsk/katalyst/issues/152)) ([4474964](https://github.com/bbasinsk/katalyst/commit/4474964241c20f5b55808aed32e773ffbd2a0e78))
+* **schema:** state .default() values in OpenAPI and Avro ([#154](https://github.com/bbasinsk/katalyst/issues/154)) ([8161006](https://github.com/bbasinsk/katalyst/commit/8161006da4686e6db84d1094945d7b5c559c60a6))
+* **schema:** state optional and default fields correctly in OpenAPI and Avro ([#142](https://github.com/bbasinsk/katalyst/issues/142)) ([9ae5ae5](https://github.com/bbasinsk/katalyst/commit/9ae5ae58ffc9f2eb88bf9dcc3d63752c82a32375))
+
+
+### Build System
+
+* compile with JDK 21 and keep Java 17 bytecode ([#148](https://github.com/bbasinsk/katalyst/issues/148)) ([827d733](https://github.com/bbasinsk/katalyst/commit/827d733ed22e20fa5da9c401e2c502ade4153863))
+
 ## [0.8.1](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.8.0...katalyst-v0.8.1) (2026-12-01)
 
 
