@@ -6,7 +6,13 @@ import io.github.bbasinsk.schema.Case
 import io.github.bbasinsk.schema.DefinitionNameResolver
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.absence
+import io.github.bbasinsk.schema.json.JsonEncodingConfig
 import io.github.bbasinsk.schema.json.kotlinx.encodeToJsonElement
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 private fun <V> Map<String, V>.sortedByKey(): Map<String, V> =
     entries.sortedBy { it.key }.associate { it.key to it.value }
@@ -537,19 +543,38 @@ private fun <A> Schema<A>.toSchemaObjectImpl(
                     ref = refPath(resolver.resolve(this, this.metadata))
                 )
             } else {
-                val properties = unsafeFields.associate {
-                    it.name to it.schema.toSchemaObjectImpl(FieldOptions(ref = !outputOptions.inlineRefs), outputOptions, resolver, unrollState)
-                }
+                val absences = unsafeFields.map { it to it.schema.absence() }
                 SchemaObject(
                     type = "object",
                     nullable = field.nullable,
-                    properties = properties,
-                    // TODO(COOK-1702): leave `.default()` fields out of `required` once their default is stated.
-                    required = unsafeFields.filter { it.schema.absence() !is Absence.Null }.map { it.name },
+                    properties = absences.associate { (it, absence) ->
+                        val property = it.schema.toSchemaObjectImpl(FieldOptions(ref = !outputOptions.inlineRefs), outputOptions, resolver, unrollState)
+                        // OpenAPI 3.0 ignores every keyword beside `$ref`, so a reference states no default.
+                        it.name to if (absence is Absence.Default && property.ref == null) {
+                            property.copy(default = absence.node.jsonDefault())
+                        } else {
+                            property
+                        }
+                    },
+                    required = absences.filter { (_, absence) -> absence == Absence.Required }.map { (it, _) -> it.name },
                     propertyOrdering = if (outputOptions.usePropertyOrdering) unsafeFields.map { it.name } else null
                 )
             }
         }
+    }
+
+/** The default as JSON, or `null` when JSON has no number for it, such as NaN. */
+@Suppress("UNCHECKED_CAST") // Due to type erasure
+private fun Schema.Default<*>.jsonDefault(): JsonElement? =
+    (schema as Schema<Any?>)
+        .encodeToJsonElement(default, JsonEncodingConfig(allowSpecialFloatingPointValues = true))
+        .takeIf { it.isFinite() }
+
+private fun JsonElement.isFinite(): Boolean =
+    when (this) {
+        is JsonPrimitive -> isString || doubleOrNull?.isFinite() != false
+        is JsonArray -> all { it.isFinite() }
+        is JsonObject -> values.all { it.isFinite() }
     }
 
 private fun Schema<*>.byRefName(
