@@ -158,7 +158,7 @@ object BinaryDeserialization {
                             }
                         }
                     ).andThen { fieldValues ->
-                        Validation.fromResult(tryConstruct(fieldValues) as Result<A>) { e ->
+                        Validation.fromResult((this as Schema.Record<A>).tryConstruct(fieldValues)) { e ->
                             DeserializationError.InvalidField("Unable to construct ${metadata.name}: ${e.message ?: "unknown error"}")
                         }
                     }

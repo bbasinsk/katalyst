@@ -74,7 +74,9 @@ sealed interface Schema<A> {
 
         /**
          * Runs [unsafeConstruct] for decoded input. A constructor that rejects the values with `require` or `check`
-         * gives a failure, so decoders refuse the input. Any other exception is a programming error and propagates.
+         * gives a failure, so decoders refuse the input. This includes every subclass of [IllegalArgumentException]
+         * and [IllegalStateException] that the constructor throws, such as [NumberFormatException]. Any other exception
+         * is a programming error and propagates.
          */
         fun tryConstruct(values: List<Any?>): Result<A> =
             try {
