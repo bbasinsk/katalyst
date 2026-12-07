@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  # Starts a run by hand when GitHub drops a push event to main.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,6 +17,8 @@ env:
 jobs:
   # Runs one at a time so two runs never push the release PR branch or create a tag at once.
   release-please:
+    # A dispatch from another branch must not tag or publish that branch.
+    if: github.ref == 'refs/heads/main'
     concurrency: release-please
     runs-on: ubuntu-latest
     outputs:
