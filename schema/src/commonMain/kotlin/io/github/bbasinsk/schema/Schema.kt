@@ -71,6 +71,21 @@ sealed interface Schema<A> {
         val metadata: ObjectMetadata<A>
         val unsafeFields: List<Field<A, *>>
         fun unsafeConstruct(values: List<Any?>): A
+
+        /**
+         * Runs [unsafeConstruct] for decoded input. A constructor that rejects the values with `require` or `check`
+         * gives a failure, so decoders refuse the input. This includes every subclass of [IllegalArgumentException]
+         * and [IllegalStateException] that the constructor throws, such as [NumberFormatException]. Any other exception
+         * is a programming error and propagates.
+         */
+        fun tryConstruct(values: List<Any?>): Result<A> =
+            try {
+                Result.success(unsafeConstruct(values))
+            } catch (e: IllegalArgumentException) {
+                Result.failure(e)
+            } catch (e: IllegalStateException) {
+                Result.failure(e)
+            }
     }
 
     fun description(description: String) = Metadata(this, FieldMetadata(description = description))

@@ -132,8 +132,10 @@ object ConfigParser {
                     config.atField(field.name)
                 )
             }
-        ).mapValid { fields ->
-            schema.unsafeConstruct(fields)
+        ).andThen { fields ->
+            Validation.fromResult(schema.tryConstruct(fields)) { e ->
+                FormatError(value = e.message ?: "unknown error", format = schema.metadata.name, path = config.path)
+            }
         }
 
     private fun <A> parsePrimitive(

@@ -216,7 +216,7 @@ private suspend fun <A> RoutingCall.receiveMultipart(schema: Schema.Record<A>): 
             (null as PartData?).receivePart(field.schema).record(field) { put(field, it) }
         }
     }
-    return if (errors.isEmpty()) Validation.valid(schema.unsafeConstruct(schemaFields.map { partValues[it] }))
+    return if (errors.isEmpty()) schema.constructRequest(schemaFields.map { partValues[it] })
     else Validation.Invalid(errors)
 }
 
@@ -239,8 +239,11 @@ private suspend fun <A> RoutingCall.receiveFormUrlEncoded(schema: Schema.Record<
         }
     }
 
-    return Validation.valid(schema.unsafeConstruct(fieldValues))
+    return schema.constructRequest(fieldValues)
 }
+
+private fun <A> Schema.Record<A>.constructRequest(values: List<Any?>): Validation<SchemaError, A> =
+    Validation.fromResult(tryConstruct(values)) { e -> SchemaError("Error constructing ${metadata.name}: ${e.message}") }
 
 @Suppress("UNCHECKED_CAST")
 private fun <A> PartData?.receivePart(schema: Schema<A>): Validation<String, A> {

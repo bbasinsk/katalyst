@@ -170,7 +170,11 @@ private fun <A> Validation.Companion.decodeRecord(
                 path.removeAt(path.lastIndex)
                 result
             }
-        ).mapValid { schema.unsafeConstruct(it) }
+        ).andThen { values ->
+            fromResult(schema.tryConstruct(values)) { e ->
+                InvalidJson.FieldError(schema.metadata.name, """"${e.message ?: "unknown error"}"""", path.toList())
+            }
+        }
     } else {
         invalid(InvalidJson.FieldError("Object", value.toFoundString(), path.toList()))
     }

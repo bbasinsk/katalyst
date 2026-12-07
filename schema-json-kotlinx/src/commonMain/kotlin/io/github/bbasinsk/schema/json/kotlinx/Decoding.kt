@@ -170,7 +170,11 @@ private fun <A> Validation.Companion.decodeRecord(
                 }
             )
         }
-        .mapValid { schema.unsafeConstruct(it) }
+        .andThen { values ->
+            fromResult(schema.tryConstruct(values)) { e ->
+                InvalidJson.FieldError(schema.metadata.name, """"${e.message ?: "unknown error"}"""", path)
+            }
+        }
 
 private fun <A> Validation.Companion.decodeUnion(
     schema: Schema.Union<A>,
