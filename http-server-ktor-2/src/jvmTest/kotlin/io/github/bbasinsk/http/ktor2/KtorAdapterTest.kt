@@ -3,11 +3,15 @@ package io.github.bbasinsk.http.ktor2
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
+import io.github.bbasinsk.schema.Schema
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.ContentType.Application.FormUrlEncoded
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
@@ -19,8 +23,46 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class KtorAdapterTest {
+    @Test
+    fun formRecordRefusesAConstructorRequireFailure() = testApplication {
+        data class Percent(val value: Int) {
+            init {
+                require(value in 0..100) { "Percent must be in 0..100, was $value" }
+            }
+        }
+
+        val api = Http.post { Root / "form" }
+            .input { formUrlEncoded { Schema.record(Schema.field(Schema.int(), "value") { value }, ::Percent) } }
+            .output { status(Ok) { plain { string() } } }
+
+        var handledRequests = 0
+        application {
+            endpoints {
+                handle(api) { request ->
+                    handledRequests++
+                    success(request.input.toString())
+                }
+            }
+        }
+
+        suspend fun postForm(value: Int) = client.post("/form") {
+            contentType(FormUrlEncoded)
+            setBody("value=$value")
+        }
+
+        val valid = postForm(42)
+        assertEquals(HttpStatusCode.OK, valid.status)
+        assertEquals("Percent(value=42)", valid.bodyAsText())
+
+        // The 422 error body needs ContentNegotiation, which this test app does not install, so Ktor answers 406.
+        val refused = postForm(101)
+        assertEquals(1, handledRequests)
+        assertTrue(refused.status.value in 400..499, "expected a client error, got ${refused.status}")
+    }
+
     @Test
     fun parameterFailuresReturnAllErrorsWithoutCallingHandler() = testApplication {
         var handledRequests = 0

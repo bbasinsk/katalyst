@@ -157,7 +157,11 @@ object BinaryDeserialization {
                                 field.schema.decode(fieldValue)
                             }
                         }
-                    ).mapValid { fieldValues -> unsafeConstruct(fieldValues) as A }
+                    ).andThen { fieldValues ->
+                        Validation.fromResult(tryConstruct(fieldValues) as Result<A>) { e ->
+                            DeserializationError.InvalidField("Unable to construct ${metadata.name}: ${e.message ?: "unknown error"}")
+                        }
+                    }
                 }
 
             is Schema.StringMap<*> ->

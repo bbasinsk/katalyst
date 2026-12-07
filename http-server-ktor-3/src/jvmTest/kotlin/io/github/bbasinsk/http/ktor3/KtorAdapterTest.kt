@@ -256,6 +256,51 @@ class KtorAdapterTest {
     }
 
     @Test
+    fun formAndMultipartRecordsRefuseAConstructorRequireFailure() = testApplication {
+        data class Percent(val value: Int) {
+            init {
+                require(value in 0..100) { "Percent must be in 0..100, was $value" }
+            }
+        }
+
+        val percentSchema = Schema.record(Schema.field(Schema.int(), "value") { value }, ::Percent)
+        val form = Http.post { Root / "form" }
+            .input { formUrlEncoded { percentSchema } }
+            .output { status(Ok) { plain { string() } } }
+        val upload = Http.post { Root / "upload" }
+            .input { multipart { percentSchema } }
+            .output { status(Ok) { plain { string() } } }
+
+        application {
+            endpoints {
+                handle(form) { request -> success(request.input.toString()) }
+                handle(upload) { request -> success(request.input.toString()) }
+            }
+        }
+
+        suspend fun postForm(value: Int) = client.post("/form") {
+            contentType(ContentType.Application.FormUrlEncoded)
+            setBody("value=$value")
+        }
+
+        val validForm = postForm(42)
+        assertEquals(200, validForm.status.value)
+        assertEquals("Percent(value=42)", validForm.bodyAsText())
+
+        val refusedForm = postForm(101)
+        assertEquals(422, refusedForm.status.value)
+        assertContains(refusedForm.bodyAsText(), "Percent must be in 0..100, was 101")
+
+        val validUpload = client.submitFormWithBinaryData("/upload", formData { append("value", "42") })
+        assertEquals(200, validUpload.status.value)
+        assertEquals("Percent(value=42)", validUpload.bodyAsText())
+
+        val refusedUpload = client.submitFormWithBinaryData("/upload", formData { append("value", "101") })
+        assertEquals(422, refusedUpload.status.value)
+        assertContains(refusedUpload.bodyAsText(), "Percent must be in 0..100, was 101")
+    }
+
+    @Test
     fun formUrlEncodedRequestIsParsed() = testApplication {
         data class FormInput(val name: String, val age: Int)
 

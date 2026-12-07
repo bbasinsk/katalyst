@@ -175,7 +175,9 @@ private suspend fun <A> ApplicationCall.receiveFormUrlEncoded(schema: Schema.Rec
             }
         }
     }
-    return Validation.valid(schema.unsafeConstruct(fieldValues))
+    return Validation.fromResult(schema.tryConstruct(fieldValues)) { e ->
+        SchemaError("Error constructing ${schema.metadata.name}: ${e.message}")
+    }
 }
 
 @Suppress("UNCHECKED_CAST")
