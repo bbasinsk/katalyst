@@ -10,6 +10,7 @@ sealed interface AuthResult<out A> {
     data class Challenge(val wwwAuthenticate: String) : AuthResult<Nothing> {
         init {
             require(wwwAuthenticate.isNotBlank()) { "A 401 challenge must name at least one auth scheme" }
+            require(wwwAuthenticate.none { it.isISOControl() }) { "A 401 challenge must not contain control characters" }
         }
     }
     data class Redirect(val location: String) : AuthResult<Nothing> {

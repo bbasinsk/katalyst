@@ -778,4 +778,14 @@ class AuthTest {
             AuthHandler.withChallenge<User>(missing = " ", rejected = invalidTokenChallenge) { null }
         }
     }
+
+    @Test
+    fun challengeHandlerRejectsControlCharactersAtConstruction() {
+        assertFailsWith<IllegalArgumentException> {
+            AuthHandler.withChallenge<User>(
+                missing = missingTokenChallenge,
+                rejected = "Bearer error=\"invalid_token\"\r\nSet-Cookie: x=y",
+            ) { null }
+        }
+    }
 }
