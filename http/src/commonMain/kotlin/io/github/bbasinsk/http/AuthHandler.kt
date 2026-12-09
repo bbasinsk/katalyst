@@ -21,8 +21,9 @@ sealed interface AuthResult<out A> {
 
 /**
  * Turns a request's credential into an [AuthResult]. A `validate` function returns null to reject the credential.
- * An exception it throws, such as a token service outage, is not a rejection: it propagates, and the server
- * adapter answers `500` instead of telling the client its credential is bad.
+ * An exception it throws, such as a token service outage or a timeout, is not a rejection: it propagates, and the
+ * server adapter answers `500` instead of telling the client its credential is bad. A request the client cancelled
+ * gets no response.
  */
 fun interface AuthHandler<A> {
     suspend fun handle(token: String?): AuthResult<A>
