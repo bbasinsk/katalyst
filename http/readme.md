@@ -309,9 +309,22 @@ handle(api, authHandler) { request ->
 Provide an `AuthHandler` when registering handlers. The handler receives the token (or null if missing) and returns an `AuthResult`:
 
 ```kotlin
-// Standard handler: returns Unauthorized on missing/invalid token
+// Standard handler: returns bare 401 Unauthorized on missing/invalid token
 val bearerHandler = AuthHandler.standard<User> { token ->
     // Validate JWT and extract user, return null if invalid
+    jwtService.validateAndDecode(token)
+}
+
+// Challenge handler: returns 401 with a WWW-Authenticate header, distinguishing missing vs invalid credentials
+// Note: exceptions thrown by `validate` are treated as AuthFailure.Invalid without logging.
+val challengeHandler = AuthHandler.withChallenge<User>(
+    challenge = { failure ->
+        when (failure) {
+            AuthFailure.Missing -> """Bearer resource_metadata="$resourceMetadataUrl""""
+            AuthFailure.Invalid -> """Bearer resource_metadata="$resourceMetadataUrl", error="invalid_token""""
+        }
+    },
+) { token ->
     jwtService.validateAndDecode(token)
 }
 
@@ -328,7 +341,7 @@ val customHandler = AuthHandler<User> { token ->
     when {
         token == null -> AuthResult.Redirect("/login")
         else -> when (val user = jwtService.validateAndDecode(token)) {
-            null -> AuthResult.Unauthorized
+            null -> AuthResult.Unauthorized()
             else -> AuthResult.Success(user)
         }
     }

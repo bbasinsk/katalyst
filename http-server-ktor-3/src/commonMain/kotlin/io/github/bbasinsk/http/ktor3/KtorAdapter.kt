@@ -80,6 +80,26 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         return@interceptor call.respond(HttpStatusCode.MethodNotAllowed)
     }
 
+    val auth: Auth = try {
+        when (val result = handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies)) {
+            is AuthResult.Success -> result.principal
+            is AuthResult.Unauthorized -> {
+                result.wwwAuthenticate?.let { call.response.header(HttpHeaders.WWWAuthenticate, it) }
+                return@interceptor call.respond(HttpStatusCode.Unauthorized)
+            }
+            is AuthResult.Redirect -> return@interceptor call.respondRedirect(result.location)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        call.application.environment.log.error("Unhandled exception in auth handler", e)
+        return@interceptor call.respondText(
+            text = "Internal Server Error",
+            contentType = io.ktor.http.ContentType.Text.Plain,
+            status = HttpStatusCode.InternalServerError
+        )
+    }
+
     val rawPath = call.request.path()
         .split("/")
         .filter { it.isNotBlank() }
@@ -88,12 +108,6 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
     val query = call.request.queryParameters.entries().associate { it.key to it.value }
     val path: Path = endpoint.api.params.parse(rawPath.toMutableList(), headers, query).getOrElse { errors ->
         return@interceptor call.respondJson(HttpStatusCode.BadRequest, Schema.list(ParamError.schema), errors)
-    }
-
-    val auth: Auth = when (val result = handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies, query)) {
-        is AuthResult.Success -> result.principal
-        is AuthResult.Unauthorized -> return@interceptor call.respond(HttpStatusCode.Unauthorized)
-        is AuthResult.Redirect -> return@interceptor call.respondRedirect(result.location)
     }
 
     val input = call.receiveRequest(endpoint.api.input).getOrElse { errors ->
@@ -446,13 +460,12 @@ private suspend fun <A> handleAuth(
     schema: AuthSchema<A>,
     authHandler: AuthHandler<*>?,
     headers: io.ktor.http.Headers,
-    cookies: RequestCookies,
-    queryParams: Map<String, List<String>>
+    cookies: RequestCookies
 ): AuthResult<A> = when (schema) {
     is AuthSchema.None -> AuthResult.Success(Unit as A)
 
     is AuthSchema.Optional<*> -> {
-        val innerResult = handleAuth(schema.inner, authHandler, headers, cookies, queryParams)
+        val innerResult = handleAuth(schema.inner, authHandler, headers, cookies)
         AuthResult.Success((innerResult as? AuthResult.Success)?.principal as A)
     }
 
@@ -465,7 +478,7 @@ private suspend fun <A> handleAuth(
 
 @Suppress("UNCHECKED_CAST")
 private suspend fun <A> invokeHandler(handler: AuthHandler<*>?, token: String?): AuthResult<A> {
-    val typedHandler = handler as? AuthHandler<A> ?: return AuthResult.Unauthorized
+    val typedHandler = handler as? AuthHandler<A> ?: return AuthResult.Unauthorized()
     return typedHandler.handle(token)
 }
 
@@ -483,12 +496,14 @@ private fun extractToken(
     is AuthSchema.OneOf<*> -> schema.schemes.firstNotNullOfOrNull { extractToken(it, headers, cookies) }
 }
 
-private fun extractBearerToken(headers: io.ktor.http.Headers): String? =
-    headers["Authorization"]
-        ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
-        ?.substring(7)
+internal fun extractBearerToken(headers: io.ktor.http.Headers): String? =
+    extractAuthorizationScheme(headers, "Bearer ")
 
-private fun extractBasicCredentials(headers: io.ktor.http.Headers): String? =
-    headers["Authorization"]
-        ?.takeIf { it.startsWith("Basic ", ignoreCase = true) }
-        ?.substring(6)
+internal fun extractBasicCredentials(headers: io.ktor.http.Headers): String? =
+    extractAuthorizationScheme(headers, "Basic ")
+
+private fun extractAuthorizationScheme(headers: io.ktor.http.Headers, prefix: String): String? {
+    val header = headers.getAll(HttpHeaders.Authorization)?.singleOrNull() ?: return null
+    if (!header.startsWith(prefix, ignoreCase = true)) return null
+    return header.substring(prefix.length).trim(' ').takeIf { it.isNotEmpty() }
+}
