@@ -11,7 +11,10 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -654,22 +657,11 @@ class AuthTest {
         }
     }
 
-    private fun ApplicationTestBuilder.throwingAuthEndpoint(handler: AuthHandler<User>, optional: Boolean = false) {
-        application {
-            endpoints {
-                if (optional) {
-                    val api = Http.get { Root / "profile" }
-                        .auth { bearer<User>().optional() }
-                        .output { status(Ok) { plain { string() } } }
-                    handle(api, handler) { request -> success("Hello ${request.auth?.name ?: "Anonymous"}") }
-                } else {
-                    val api = Http.get { Root / "profile" }
-                        .auth { bearer<User>() }
-                        .output { status(Ok) { plain { string() } } }
-                    handle(api, handler) { request -> success("Hello ${request.auth.name}") }
-                }
-            }
-        }
+    private fun ApplicationTestBuilder.throwingAuthEndpoint(handler: AuthHandler<User>) {
+        val api = Http.get { Root / "profile" }
+            .auth { bearer<User>() }
+            .output { status(Ok) { plain { string() } } }
+        application { endpoints { handle(api, handler) { request -> success("Hello ${request.auth.name}") } } }
     }
 
     private suspend fun ApplicationTestBuilder.getProfileWithToken(): HttpResponse =
@@ -715,9 +707,40 @@ class AuthTest {
 
     @Test
     fun optionalAuthWhoseCheckThrowsReturns500() = testApplication {
-        throwingAuthEndpoint(AuthHandler.standard { _ -> throw IllegalStateException("token service unavailable") }, optional = true)
+        val api = Http.get { Root / "profile" }
+            .auth { bearer<User>().optional() }
+            .output { status(Ok) { plain { string() } } }
+        val throwingHandler = AuthHandler.standard<User> { _ -> throw IllegalStateException("token service unavailable") }
+        application { endpoints { handle(api, throwingHandler) { request -> success("Hello ${request.auth?.name ?: "Anonymous"}") } } }
 
         assertEquals(500, getProfileWithToken().status.value)
+    }
+
+    @Test
+    fun handlerWhoseCheckTimesOutReturns500() = testApplication {
+        throwingAuthEndpoint(AuthHandler.withChallenge(missingTokenChallenge, invalidTokenChallenge) { _ ->
+            withTimeout(1.milliseconds) { awaitCancellation() }
+        })
+
+        val response = getProfileWithToken()
+        assertEquals(500, response.status.value)
+        assertNull(response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun wrongContentTypeOnAuthenticatedEndpointStillReturns415() = testApplication {
+        val api = Http.post { Root / "upload" }
+            .auth { bearer<User>() }
+            .input { multipart { multipartInput() } }
+            .output { status(Ok) { plain { string() } } }
+        application { endpoints { handle(api, userHandler) { _ -> success("uploaded") } } }
+
+        val response = client.post("/upload") {
+            header(HttpHeaders.Authorization, "Bearer valid-token")
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(415, response.status.value)
     }
 
     @Test
