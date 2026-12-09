@@ -1,7 +1,5 @@
 package io.github.bbasinsk.http
 
-import kotlin.coroutines.cancellation.CancellationException
-
 sealed interface AuthResult<out A> {
     data class Success<A>(val principal: A) : AuthResult<A>
     data object Unauthorized : AuthResult<Nothing>
@@ -21,6 +19,11 @@ sealed interface AuthResult<out A> {
     }
 }
 
+/**
+ * Turns a request's credential into an [AuthResult]. A `validate` function returns null to reject the credential.
+ * An exception it throws, such as a token service outage, is not a rejection: it propagates, and the server
+ * adapter answers `500` instead of telling the client its credential is bad.
+ */
 fun interface AuthHandler<A> {
     suspend fun handle(token: String?): AuthResult<A>
 
@@ -32,13 +35,7 @@ fun interface AuthHandler<A> {
             onRejected: AuthResult<Nothing>,
         ): AuthResult<A> {
             if (token == null) return onMissing
-            val principal = try {
-                validate(token)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                null
-            } ?: return onRejected
+            val principal = validate(token) ?: return onRejected
             return AuthResult.Success(principal)
         }
 
@@ -47,7 +44,7 @@ fun interface AuthHandler<A> {
 
         /**
          * Responds `401 Unauthorized` with a `WWW-Authenticate` header: [missing] when the request carries no
-         * credential, [rejected] when validation returns null or throws. RFC 6750 §3.1 says [missing] should
+         * credential, [rejected] when validation returns null. RFC 6750 §3.1 says [missing] should
          * carry no error code, and [rejected] should carry `error="invalid_token"`.
          */
         fun <A> withChallenge(missing: String, rejected: String, validate: suspend (String) -> A?): AuthHandler<A> {

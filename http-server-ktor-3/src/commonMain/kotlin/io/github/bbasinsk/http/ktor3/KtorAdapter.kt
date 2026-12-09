@@ -90,22 +90,22 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         return@interceptor call.respondJson(HttpStatusCode.BadRequest, Schema.list(ParamError.schema), errors)
     }
 
-    val auth: Auth = when (val result = handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies, query)) {
-        is AuthResult.Success -> result.principal
-        is AuthResult.Unauthorized -> return@interceptor call.respond(HttpStatusCode.Unauthorized)
-        is AuthResult.Challenge -> {
-            call.response.header(HttpHeaders.WWWAuthenticate, result.wwwAuthenticate)
-            return@interceptor call.respond(HttpStatusCode.Unauthorized)
-        }
-        is AuthResult.Redirect -> return@interceptor call.respondRedirect(result.location)
-    }
-
-    val input = call.receiveRequest(endpoint.api.input).getOrElse { errors ->
-        errors.onEach { call.application.environment.log.warn(it.message) }
-        return@interceptor call.respondJson(UnprocessableEntity, Schema.list(SchemaError.schema), errors)
-    }
-
     return@interceptor try {
+        val auth: Auth = when (val result = handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies, query)) {
+            is AuthResult.Success -> result.principal
+            is AuthResult.Unauthorized -> return@interceptor call.respond(HttpStatusCode.Unauthorized)
+            is AuthResult.Challenge -> {
+                call.response.header(HttpHeaders.WWWAuthenticate, result.wwwAuthenticate)
+                return@interceptor call.respond(HttpStatusCode.Unauthorized)
+            }
+            is AuthResult.Redirect -> return@interceptor call.respondRedirect(result.location)
+        }
+
+        val input = call.receiveRequest(endpoint.api.input).getOrElse { errors ->
+            errors.onEach { call.application.environment.log.warn(it.message) }
+            return@interceptor call.respondJson(UnprocessableEntity, Schema.list(SchemaError.schema), errors)
+        }
+
         val response = endpoint.respond(Request(path, input, auth, call))
 
         when (response) {
@@ -129,7 +129,7 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         }
     } catch (e: CancellationException) {
         call.application.environment.log.info("Request was cancelled")
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         call.application.environment.log.error("Unhandled exception in endpoint handler", e)
         call.respondText(
             text = "Internal Server Error",
