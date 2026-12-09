@@ -5,12 +5,16 @@ import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.auth
 import io.github.bbasinsk.http.optional
 import io.github.bbasinsk.http.or
+import io.github.bbasinsk.schema.Schema
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
+import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class AuthTest {
     data class User(val id: String, val name: String)
@@ -625,4 +629,153 @@ class AuthTest {
         assertEquals(401, response.status.value)
     }
 
+    data class Message(val method: String)
+
+    private val messageSchema = Schema.record(
+        Schema.field(Schema.string(), "method") { method },
+        ::Message
+    )
+
+    private val missingTokenChallenge =
+        """Bearer resource_metadata="https://example.test/.well-known/oauth-protected-resource""""
+    private val invalidTokenChallenge =
+        """Bearer error="invalid_token", resource_metadata="https://example.test/.well-known/oauth-protected-resource""""
+
+    private val challengeHandler = AuthHandler.withChallenge<User>(
+        missing = missingTokenChallenge,
+        rejected = invalidTokenChallenge,
+    ) { token ->
+        if (token == "valid-token") User("1", "Test User") else null
+    }
+
+    private fun ApplicationTestBuilder.challengeEndpoint() {
+        val api = Http.post { Root / "mcp" }
+            .auth { bearer<User>() }
+            .input { json { messageSchema } }
+            .output { status(Ok) { plain { string() } } }
+
+        application {
+            endpoints {
+                handle(api, challengeHandler) { request ->
+                    success("${request.auth.name} called ${request.input.method}")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun challengeAuthWithValidTokenRunsHandler() = testApplication {
+        challengeEndpoint()
+
+        val response = client.post("/mcp") {
+            header(HttpHeaders.Authorization, "Bearer valid-token")
+            contentType(ContentType.Application.Json)
+            setBody("""{"method":"tools/list"}""")
+        }
+        assertEquals(200, response.status.value)
+        assertEquals("Test User called tools/list", response.bodyAsText())
+        assertNull(response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun challengeAuthWithoutTokenReturns401WithChallengeBeforeReadingBody() = testApplication {
+        challengeEndpoint()
+
+        for (body in listOf("", "not json")) {
+            val response = client.post("/mcp") {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            assertEquals(401, response.status.value)
+            assertEquals(missingTokenChallenge, response.headers[HttpHeaders.WWWAuthenticate])
+        }
+    }
+
+    @Test
+    fun challengeAuthWithInvalidTokenReturns401WithInvalidTokenError() = testApplication {
+        challengeEndpoint()
+
+        for (body in listOf("", "not json")) {
+            val response = client.post("/mcp") {
+                header(HttpHeaders.Authorization, "Bearer wrong-token")
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            assertEquals(401, response.status.value)
+            assertEquals(invalidTokenChallenge, response.headers[HttpHeaders.WWWAuthenticate])
+        }
+    }
+
+    @Test
+    fun challengeAuthWithThrowingValidatorReturnsInvalidTokenChallenge() = testApplication {
+        val api = Http.get { Root / "profile" }
+            .auth { bearer<User>() }
+            .output { status(Ok) { plain { string() } } }
+        val throwingHandler = AuthHandler.withChallenge<User>(
+            missing = missingTokenChallenge,
+            rejected = invalidTokenChallenge,
+        ) { _ -> throw IllegalStateException("token service unavailable") }
+
+        application {
+            endpoints {
+                handle(api, throwingHandler) { request -> success("Hello ${request.auth.name}") }
+            }
+        }
+
+        val response = client.get("/profile") {
+            header(HttpHeaders.Authorization, "Bearer any-token")
+        }
+        assertEquals(401, response.status.value)
+        assertEquals(invalidTokenChallenge, response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun optionalChallengeAuthWithInvalidTokenReturnsNullWithoutChallenge() = testApplication {
+        val api = Http.get { Root / "feed" }
+            .auth { bearer<User>().optional() }
+            .output { status(Ok) { plain { string() } } }
+
+        application {
+            endpoints {
+                handle(api, challengeHandler) { request ->
+                    success("Hello ${request.auth?.name ?: "Anonymous"}")
+                }
+            }
+        }
+
+        val response = client.get("/feed") {
+            header(HttpHeaders.Authorization, "Bearer wrong-token")
+        }
+        assertEquals(200, response.status.value)
+        assertEquals("Hello Anonymous", response.bodyAsText())
+        assertNull(response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun standardAuthWithoutTokenReturns401BeforeReadingBody() = testApplication {
+        val api = Http.post { Root / "messages" }
+            .auth { bearer<User>() }
+            .input { json { messageSchema } }
+            .output { status(Ok) { plain { string() } } }
+
+        application {
+            endpoints {
+                handle(api, userHandler) { request -> success(request.input.method) }
+            }
+        }
+
+        val response = client.post("/messages") {
+            contentType(ContentType.Application.Json)
+            setBody("not json")
+        }
+        assertEquals(401, response.status.value)
+        assertNull(response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun challengeHandlerRejectsBlankChallengeAtConstruction() {
+        assertFailsWith<IllegalArgumentException> {
+            AuthHandler.withChallenge<User>(missing = " ", rejected = invalidTokenChallenge) { null }
+        }
+    }
 }

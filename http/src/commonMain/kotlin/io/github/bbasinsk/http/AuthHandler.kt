@@ -1,8 +1,17 @@
 package io.github.bbasinsk.http
 
+import kotlin.coroutines.cancellation.CancellationException
+
 sealed interface AuthResult<out A> {
     data class Success<A>(val principal: A) : AuthResult<A>
     data object Unauthorized : AuthResult<Nothing>
+
+    /** Responds `401 Unauthorized` with [wwwAuthenticate] as the `WWW-Authenticate` header (RFC 9110 §11.6.1). */
+    data class Challenge(val wwwAuthenticate: String) : AuthResult<Nothing> {
+        init {
+            require(wwwAuthenticate.isNotBlank()) { "A 401 challenge must name at least one auth scheme" }
+        }
+    }
     data class Redirect(val location: String) : AuthResult<Nothing> {
         companion object {
             operator fun <P> invoke(endpoint: Http<P, *, *, *, *>, params: P): Redirect =
@@ -18,20 +27,43 @@ fun interface AuthHandler<A> {
         private suspend fun <A> validateToken(
             token: String?,
             validate: suspend (String) -> A?,
-            onFailure: AuthResult<Nothing>
-        ): AuthResult<A> = when (val principal = token?.let { runCatching { validate(it) }.getOrNull() }) {
-            null -> onFailure
-            else -> AuthResult.Success(principal)
+            onMissing: AuthResult<Nothing>,
+            onRejected: AuthResult<Nothing>,
+        ): AuthResult<A> {
+            if (token == null) return onMissing
+            val principal = try {
+                validate(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            } ?: return onRejected
+            return AuthResult.Success(principal)
         }
 
         fun <A> standard(validate: suspend (String) -> A?): AuthHandler<A> =
-            AuthHandler { token -> validateToken(token, validate, AuthResult.Unauthorized) }
+            AuthHandler { token -> validateToken(token, validate, AuthResult.Unauthorized, AuthResult.Unauthorized) }
 
-        fun <A> withRedirect(location: String, validate: suspend (String) -> A?): AuthHandler<A> =
-            AuthHandler { token -> validateToken(token, validate, AuthResult.Redirect(location)) }
+        /**
+         * Responds `401 Unauthorized` with a `WWW-Authenticate` header: [missing] when the request carries no
+         * credential, [rejected] when validation returns null or throws. RFC 6750 §3.1 says [missing] should
+         * carry no error code, and [rejected] should carry `error="invalid_token"`.
+         */
+        fun <A> withChallenge(missing: String, rejected: String, validate: suspend (String) -> A?): AuthHandler<A> {
+            val onMissing = AuthResult.Challenge(missing)
+            val onRejected = AuthResult.Challenge(rejected)
+            return AuthHandler { token -> validateToken(token, validate, onMissing, onRejected) }
+        }
 
-        fun <A, P> withRedirect(endpoint: Http<P, *, *, *, *>, params: P, validate: suspend (String) -> A?): AuthHandler<A> =
-            AuthHandler { token -> validateToken(token, validate, AuthResult.Redirect(endpoint, params)) }
+        fun <A> withRedirect(location: String, validate: suspend (String) -> A?): AuthHandler<A> {
+            val redirect = AuthResult.Redirect(location)
+            return AuthHandler { token -> validateToken(token, validate, redirect, redirect) }
+        }
+
+        fun <A, P> withRedirect(endpoint: Http<P, *, *, *, *>, params: P, validate: suspend (String) -> A?): AuthHandler<A> {
+            val redirect = AuthResult.Redirect(endpoint, params)
+            return AuthHandler { token -> validateToken(token, validate, redirect, redirect) }
+        }
 
         /**
          * Creates an AuthHandler that always succeeds with the given principal, ignoring any provided token.
@@ -44,6 +76,6 @@ fun interface AuthHandler<A> {
 fun <Auth> AuthHandler<Auth>.optional(): AuthHandler<Auth?> = AuthHandler { token ->
     when (val result = this@optional.handle(token)) {
         is AuthResult.Success -> AuthResult.Success(result.principal)
-        is AuthResult.Unauthorized, is AuthResult.Redirect -> AuthResult.Success(null)
+        is AuthResult.Unauthorized, is AuthResult.Challenge, is AuthResult.Redirect -> AuthResult.Success(null)
     }
 }

@@ -93,6 +93,10 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
     val auth: Auth = when (val result = handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies, query)) {
         is AuthResult.Success -> result.principal
         is AuthResult.Unauthorized -> return@interceptor call.respond(HttpStatusCode.Unauthorized)
+        is AuthResult.Challenge -> {
+            call.response.header(HttpHeaders.WWWAuthenticate, result.wwwAuthenticate)
+            return@interceptor call.respond(HttpStatusCode.Unauthorized)
+        }
         is AuthResult.Redirect -> return@interceptor call.respondRedirect(result.location)
     }
 

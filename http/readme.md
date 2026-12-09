@@ -306,7 +306,7 @@ handle(api, authHandler) { request ->
 
 ### Implementing Auth Handlers
 
-Provide an `AuthHandler` when registering handlers. The handler receives the token (or null if missing) and returns an `AuthResult`:
+Provide an `AuthHandler` when registering handlers. The handler receives the token (or null if missing) and returns an `AuthResult`. Required auth runs before the request body is read, so an unauthenticated request gets the failure response (`401`, challenge, or redirect) and never a body-decoding `422`:
 
 ```kotlin
 // Standard handler: returns Unauthorized on missing/invalid token
@@ -317,6 +317,16 @@ val bearerHandler = AuthHandler.standard<User> { token ->
 
 // Redirect handler: redirects to login page on failure
 val redirectHandler = AuthHandler.withRedirect<User>("/login") { token ->
+    jwtService.validateAndDecode(token)
+}
+
+// Challenge handler: 401 with a WWW-Authenticate header on failure.
+// `missing` is sent when no token arrives; `rejected` when validation fails (RFC 6750 §3.1).
+val metadata = "https://api.example.com/.well-known/oauth-protected-resource"
+val challengeHandler = AuthHandler.withChallenge<User>(
+    missing = """Bearer resource_metadata="$metadata"""",
+    rejected = """Bearer error="invalid_token", resource_metadata="$metadata"""",
+) { token ->
     jwtService.validateAndDecode(token)
 }
 
