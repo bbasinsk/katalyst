@@ -36,6 +36,8 @@ import io.ktor.utils.io.*
 import io.ktor.utils.io.core.*
 import io.ktor.utils.io.jvm.javaio.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.io.readByteArray
 
@@ -90,14 +92,22 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         return@interceptor call.respondJson(HttpStatusCode.BadRequest, Schema.list(ParamError.schema), errors)
     }
 
-    val auth: Auth = when (val result = handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies, query)) {
-        is AuthResult.Success -> result.principal
+    // A token check that throws is an outage, not a rejected credential: answer 500 so the client keeps its token.
+    // A timeout inside the check is such a throw; cancellation of the request itself still propagates.
+    val authResult = try {
+        handleAuth(endpoint.api.auth, endpoint.authHandler, call.request.headers, call.request.cookies, query)
+    } catch (e: Throwable) {
+        currentCoroutineContext().ensureActive()
+        return@interceptor call.respondInternalServerError("Token check failed", e)
+    }
+    val auth: Auth = when (authResult) {
+        is AuthResult.Success -> authResult.principal
         is AuthResult.Unauthorized -> return@interceptor call.respond(HttpStatusCode.Unauthorized)
         is AuthResult.Challenge -> {
-            call.response.header(HttpHeaders.WWWAuthenticate, result.wwwAuthenticate)
+            call.response.header(HttpHeaders.WWWAuthenticate, authResult.wwwAuthenticate)
             return@interceptor call.respond(HttpStatusCode.Unauthorized)
         }
-        is AuthResult.Redirect -> return@interceptor call.respondRedirect(result.location)
+        is AuthResult.Redirect -> return@interceptor call.respondRedirect(authResult.location)
     }
 
     val input = call.receiveRequest(endpoint.api.input).getOrElse { errors ->
@@ -130,13 +140,17 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
     } catch (e: CancellationException) {
         call.application.environment.log.info("Request was cancelled")
     } catch (e: Exception) {
-        call.application.environment.log.error("Unhandled exception in endpoint handler", e)
-        call.respondText(
-            text = "Internal Server Error",
-            contentType = io.ktor.http.ContentType.Text.Plain,
-            status = HttpStatusCode.InternalServerError
-        )
+        call.respondInternalServerError("Unhandled exception in endpoint handler", e)
     }
+}
+
+private suspend fun RoutingCall.respondInternalServerError(message: String, cause: Throwable) {
+    application.environment.log.error(message, cause)
+    respondText(
+        text = "Internal Server Error",
+        contentType = io.ktor.http.ContentType.Text.Plain,
+        status = HttpStatusCode.InternalServerError
+    )
 }
 
 private suspend fun <A> RoutingCall.respondSchema(response: ResponseSchema<A>, value: A) =

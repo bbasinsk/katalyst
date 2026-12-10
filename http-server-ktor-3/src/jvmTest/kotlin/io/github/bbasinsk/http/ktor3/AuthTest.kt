@@ -11,7 +11,10 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -423,30 +426,6 @@ class AuthTest {
     }
 
     @Test
-    fun standardHandlerCatchesValidationExceptions() = testApplication {
-        val api = Http.get { Root / "profile" }
-            .auth { bearer<User>() }
-            .output { status(Ok) { plain { string() } } }
-
-        val throwingHandler = AuthHandler.standard<User> { _ ->
-            throw RuntimeException("JWT parsing failed")
-        }
-
-        application {
-            endpoints {
-                handle(api, throwingHandler) { request ->
-                    success("Hello ${request.auth.name}")
-                }
-            }
-        }
-
-        val response = client.get("/profile") {
-            header("Authorization", "Bearer malformed-token")
-        }
-        assertEquals(401, response.status.value)
-    }
-
-    @Test
     fun optionalAuthWithRedirectHandlerAndInvalidTokenReturnsNull() = testApplication {
         val api = Http.get { Root / "feed" }
             .auth { bearer<User>().optional() }
@@ -470,34 +449,6 @@ class AuthTest {
         }
         assertEquals(200, response.status.value)
         assertEquals("Hello Anonymous", response.bodyAsText())
-    }
-
-    @Test
-    fun withRedirectHandlerCatchesValidationExceptions() = testApplication {
-        val api = Http.get { Root / "protected" }
-            .auth { bearer<User>() }
-            .output { status(Ok) { plain { string() } } }
-
-        val throwingHandler = AuthHandler.withRedirect<User>("/login") { _ ->
-            throw RuntimeException("JWT parsing failed")
-        }
-
-        application {
-            endpoints {
-                handle(api, throwingHandler) { request ->
-                    success("Hello ${request.auth.name}")
-                }
-            }
-        }
-
-        val noRedirectClient = createClient {
-            followRedirects = false
-        }
-        val response = noRedirectClient.get("/protected") {
-            header("Authorization", "Bearer malformed-token")
-        }
-        assertEquals(302, response.status.value)
-        assertEquals("/login", response.headers["Location"])
     }
 
     @Test
@@ -706,27 +657,90 @@ class AuthTest {
         }
     }
 
-    @Test
-    fun challengeAuthWithThrowingValidatorReturnsInvalidTokenChallenge() = testApplication {
+    private fun ApplicationTestBuilder.throwingAuthEndpoint(handler: AuthHandler<User>) {
         val api = Http.get { Root / "profile" }
             .auth { bearer<User>() }
             .output { status(Ok) { plain { string() } } }
-        val throwingHandler = AuthHandler.withChallenge<User>(
-            missing = missingTokenChallenge,
-            rejected = invalidTokenChallenge,
-        ) { _ -> throw IllegalStateException("token service unavailable") }
+        application { endpoints { handle(api, handler) { request -> success("Hello ${request.auth.name}") } } }
+    }
 
-        application {
-            endpoints {
-                handle(api, throwingHandler) { request -> success("Hello ${request.auth.name}") }
+    private suspend fun ApplicationTestBuilder.getProfileWithToken(): HttpResponse =
+        createClient { followRedirects = false }.get("/profile") {
+            header(HttpHeaders.Authorization, "Bearer some-token")
+        }
+
+    @Test
+    fun challengeHandlerWhoseCheckThrowsReturns500WithoutChallenge() = testApplication {
+        throwingAuthEndpoint(
+            AuthHandler.withChallenge(missingTokenChallenge, invalidTokenChallenge) { _ ->
+                throw IllegalStateException("token service unavailable")
             }
-        }
+        )
 
-        val response = client.get("/profile") {
-            header(HttpHeaders.Authorization, "Bearer any-token")
+        val response = getProfileWithToken()
+        assertEquals(500, response.status.value)
+        assertNull(response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun standardHandlerWhoseCheckThrowsReturns500() = testApplication {
+        throwingAuthEndpoint(AuthHandler.standard { _ -> throw IllegalStateException("token service unavailable") })
+
+        assertEquals(500, getProfileWithToken().status.value)
+    }
+
+    @Test
+    fun redirectHandlerWhoseCheckThrowsReturns500WithoutRedirect() = testApplication {
+        throwingAuthEndpoint(AuthHandler.withRedirect("/login") { _ -> throw IllegalStateException("token service unavailable") })
+
+        val response = getProfileWithToken()
+        assertEquals(500, response.status.value)
+        assertNull(response.headers[HttpHeaders.Location])
+    }
+
+    @Test
+    fun handlerWhoseCheckThrowsAnErrorReturns500() = testApplication {
+        throwingAuthEndpoint(AuthHandler.standard { _ -> TODO("token check") })
+
+        assertEquals(500, getProfileWithToken().status.value)
+    }
+
+    @Test
+    fun optionalAuthWhoseCheckThrowsReturns500() = testApplication {
+        val api = Http.get { Root / "profile" }
+            .auth { bearer<User>().optional() }
+            .output { status(Ok) { plain { string() } } }
+        val throwingHandler = AuthHandler.standard<User> { _ -> throw IllegalStateException("token service unavailable") }
+        application { endpoints { handle(api, throwingHandler) { request -> success("Hello ${request.auth?.name ?: "Anonymous"}") } } }
+
+        assertEquals(500, getProfileWithToken().status.value)
+    }
+
+    @Test
+    fun handlerWhoseCheckTimesOutReturns500() = testApplication {
+        throwingAuthEndpoint(AuthHandler.withChallenge(missingTokenChallenge, invalidTokenChallenge) { _ ->
+            withTimeout(1.milliseconds) { awaitCancellation() }
+        })
+
+        val response = getProfileWithToken()
+        assertEquals(500, response.status.value)
+        assertNull(response.headers[HttpHeaders.WWWAuthenticate])
+    }
+
+    @Test
+    fun wrongContentTypeOnAuthenticatedEndpointStillReturns415() = testApplication {
+        val api = Http.post { Root / "upload" }
+            .auth { bearer<User>() }
+            .input { multipart { multipartInput() } }
+            .output { status(Ok) { plain { string() } } }
+        application { endpoints { handle(api, userHandler) { _ -> success("uploaded") } } }
+
+        val response = client.post("/upload") {
+            header(HttpHeaders.Authorization, "Bearer valid-token")
+            contentType(ContentType.Application.Json)
+            setBody("{}")
         }
-        assertEquals(401, response.status.value)
-        assertEquals(invalidTokenChallenge, response.headers[HttpHeaders.WWWAuthenticate])
+        assertEquals(415, response.status.value)
     }
 
     @Test
