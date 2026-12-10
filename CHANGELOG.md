@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.10.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.9.0...katalyst-v0.10.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **http:** a token check that throws to reject a token now produces 500. Return null instead.
+* **http:** AuthResult has a new Challenge case. An exhaustive `when` over AuthResult must handle it.
+* **schema:** refuse a record constructor's require or check failure as invalid input ([#159](https://github.com/bbasinsk/katalyst/issues/159))
+* Katalyst no longer publishes iosX64 artifacts. Build for iosSimulatorArm64 on Apple silicon instead.
+
+### Bug Fixes
+
+* **http:** answer 500 when a token check throws, not a credential failure ([#163](https://github.com/bbasinsk/katalyst/issues/163)) ([cd9fdce](https://github.com/bbasinsk/katalyst/commit/cd9fdce983f395f9f0d97ba230e6bc375984928a))
+* **http:** let required auth answer 401 with a WWW-Authenticate challenge ([#161](https://github.com/bbasinsk/katalyst/issues/161)) ([fdcbff3](https://github.com/bbasinsk/katalyst/commit/fdcbff34d6704d04761055ea148435094d895126))
+* **schema:** refuse a record constructor's require or check failure as invalid input ([#159](https://github.com/bbasinsk/katalyst/issues/159)) ([fc3559e](https://github.com/bbasinsk/katalyst/commit/fc3559ed2657a712dd0de5966f1692a2069f0953))
+
+
+### Build System
+
+* publish fewer files to Maven Central ([#156](https://github.com/bbasinsk/katalyst/issues/156)) ([6318349](https://github.com/bbasinsk/katalyst/commit/63183497c41f7d0c392cf56c2c130edfd0d8f7ec))
+
 ## [0.9.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.8.1...katalyst-v0.9.0) (2026-12-05)
 
 
