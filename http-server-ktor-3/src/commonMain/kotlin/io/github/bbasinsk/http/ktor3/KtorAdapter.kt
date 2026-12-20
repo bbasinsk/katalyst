@@ -29,16 +29,23 @@ import io.github.bbasinsk.validation.*
 import io.ktor.http.*
 import io.ktor.http.HttpStatusCode.Companion.UnprocessableEntity
 import io.ktor.http.content.*
+import io.ktor.server.plugins.compression.appliedDecoders
 import io.ktor.server.request.*
+import io.ktor.utils.io.charsets.Charsets
+import io.ktor.utils.io.core.String
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
 import io.ktor.utils.io.core.*
 import io.ktor.utils.io.jvm.javaio.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import kotlinx.io.EOFException
 import kotlinx.io.readByteArray
 
 fun <Path, Input, Error, Output, Auth> RoutingNode.httpEndpointToRoute(
@@ -110,14 +117,24 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         is AuthResult.Redirect -> return@interceptor call.respondRedirect(authResult.location)
     }
 
-    val input = call.receiveRequest(endpoint.api.input).getOrElse { errors ->
+    val received = try {
+        call.receiveRequest(endpoint.api.input)
+    } catch (e: Exception) {
+        if (e.endedRequestBody()) return@interceptor call.respondClientClosed(e)
+        throw e
+    }
+    val input = received.getOrElse { errors ->
         errors.onEach { call.application.environment.log.warn(it.message) }
         return@interceptor call.respondJson(UnprocessableEntity, Schema.list(SchemaError.schema), errors)
     }
 
-    return@interceptor try {
-        val response = endpoint.respond(Request(path, input, auth, call))
+    val response = try {
+        endpoint.respond(Request(path, input, auth, call))
+    } catch (e: Exception) {
+        return@interceptor call.respondHandlerFailure(e)
+    }
 
+    return@interceptor try {
         when (response) {
             is Response.CompletionError -> call.respondSchema(endpoint.api.error, response.value)
             is Response.CompletionSuccess -> call.respondSchema(endpoint.api.output, response.value)
@@ -137,11 +154,33 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
                 call.respondSSE(sseSchema.status, sseSchema.bodySchema, response.events)
             }
         }
-    } catch (e: CancellationException) {
-        call.application.environment.log.info("Request was cancelled")
     } catch (e: Exception) {
-        call.respondInternalServerError("Unhandled exception in endpoint handler", e)
+        if (e.cancelsThisCall() || e.isChannelClosedException()) call.respondClientClosed(e)
+        else call.respondHandlerFailure(e)
     }
+}
+
+private suspend fun RoutingCall.respondHandlerFailure(e: Exception) {
+    when {
+        response.isCommitted && e is CancellationException -> Unit
+        response.isCommitted -> application.environment.log.error("Endpoint handler failed after responding", e)
+        else -> respondInternalServerError("Unhandled exception in endpoint handler", e)
+    }
+}
+
+private suspend fun Exception.cancelsThisCall() =
+    this is CancellationException && !currentCoroutineContext().isActive
+
+private fun Exception.endedRequestBody() =
+    this is CancellationException ||
+        isChannelClosedException() ||
+        generateSequence<Throwable>(this) { it.cause }.any { it is EOFException }
+
+private val ClientClosedRequest = HttpStatusCode(499, "Client Closed Request")
+
+private suspend fun RoutingCall.respondClientClosed(cause: Exception) {
+    application.environment.log.info("Client closed the request: ${cause.message}")
+    if (!response.isCommitted) withContext(NonCancellable) { respond(ClientClosedRequest) }
 }
 
 private suspend fun RoutingCall.respondInternalServerError(message: String, cause: Throwable) {
@@ -174,7 +213,7 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
         is BodySchema.Single -> if (request.schema() is Schema.Empty) {
             Validation.valid(null) as Validation<SchemaError, A>
         } else when (request.contentType) {
-            is ContentType.Image -> Validation.valid(receive<ByteArray>()) as Validation<SchemaError, A>
+            is ContentType.Image -> Validation.valid(receiveBody()) as Validation<SchemaError, A>
             ContentType.Avro -> receiveAvro(request.schema())
             ContentType.Json -> receiveJson(request.schema()).mapInvalid { SchemaError(it.reason()) }
             ContentType.MultipartFormData -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
@@ -189,11 +228,11 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
                 receiveFormUrlEncoded(it)
             }
 
-            ContentType.Plain -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
+            ContentType.Plain -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
                 SchemaError(it.message ?: "Error decoding")
             }
 
-            ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
+            ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
                 SchemaError(it.message ?: "Error decoding")
             }
 
@@ -203,13 +242,24 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
         }
     }
 
+private suspend fun RoutingCall.receiveBody(): ByteArray {
+    val body = receive<ByteArray>()
+    val declared = request.contentLength().takeUnless { wasDecoded() }
+    if (declared != null && body.size < declared) throw EOFException("Request body ended after ${body.size} of $declared bytes")
+    return body
+}
+
+private fun RoutingCall.wasDecoded() =
+    request.header(HttpHeaders.ContentEncoding) != null || request.appliedDecoders.isNotEmpty()
+
+private suspend fun RoutingCall.receiveBodyText(): String =
+    String(receiveBody(), charset = request.contentCharset() ?: Charsets.UTF_8)
+
 private suspend fun <A> RoutingCall.receiveAvro(schema: Schema<A>): Validation<SchemaError, A> =
-    Validation.runCatching { receive<ByteArray>() }
-        .mapInvalid { SchemaError(it.toString()) }
-        .andThen { bytes -> schema.deserializeIgnoringSchemaId(bytes).mapInvalid { SchemaError(it.reason()) } }
+    schema.deserializeIgnoringSchemaId(receiveBody()).mapInvalid { SchemaError(it.reason()) }
 
 private suspend fun <A> RoutingCall.receiveJson(schema: Schema<A>): Validation<InvalidJson, A> =
-    schema.decodeFromJsonBytes(receive<ByteArray>())
+    schema.decodeFromJsonBytes(receiveBody())
 
 private suspend fun <A> RoutingCall.receiveMultipart(schema: Schema.Record<A>): Validation<SchemaError, A> {
     val schemaFields = schema.unsafeFields
@@ -240,7 +290,7 @@ private suspend fun <A> RoutingCall.receiveMultipart(schema: Schema.Record<A>): 
 
 @Suppress("UNCHECKED_CAST")
 private suspend fun <A> RoutingCall.receiveFormUrlEncoded(schema: Schema.Record<A>): Validation<SchemaError, A> {
-    val params = receiveParameters()
+    val params = parseQueryString(receiveBodyText())
     val schemaFields = schema.unsafeFields
     val fieldValues = schemaFields.map { field ->
         val values = params.getAll(field.name)
@@ -389,11 +439,9 @@ private suspend fun <A> RoutingCall.respondSSE(
                 events.collect { event ->
                     channel.writeSSEEvent(bodySchema, event)
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                if (e.isChannelClosedException()) return
-
+                if (e.cancelsThisCall()) throw e
+                if (channel.isClosedForWrite) return
                 runCatching {
                     channel.writeFully("event: error\ndata: An error occurred\n\n".encodeToByteArray())
                     channel.flush()

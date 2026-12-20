@@ -3,6 +3,7 @@ package io.github.bbasinsk.http.client.ktor3
 import io.github.bbasinsk.http.AuthCredential
 import io.github.bbasinsk.http.AuthSchema
 import io.github.bbasinsk.http.BodySchema
+import io.github.bbasinsk.http.CallFailure
 import io.github.bbasinsk.http.ContentType
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpMethod
@@ -82,7 +83,7 @@ class KatalystClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            HttpResult.NetworkError(e)
+            HttpResult.Unexpected(CallFailure.NoResponse(e))
         }
 
     @JvmName("callNoParamsNoInput")
@@ -109,8 +110,8 @@ class KatalystClient(
      * Opens an SSE stream. Suspends until the server returns response headers,
      * then returns a typed outcome:
      *  - [HttpResult.Failure] — server responded with a declared error status and body
-     *  - [HttpResult.NetworkError] — transport, undeclared status, decode failure, or
-     *    pre-flight cancellation
+     *  - [HttpResult.Unexpected] — no response, an undeclared status, or an unreadable
+     *    response; [CallFailure] says which
      *  - [HttpResult.Success] — the inner [Flow] yields SSE events until the connection
      *    closes. Mid-stream transport failures surface as exceptions on the flow (use
      *    [kotlinx.coroutines.flow.catch]).
@@ -169,16 +170,16 @@ class KatalystClient(
                         }
 
                         is StatusMatch.Output<O> -> {
-                            outcome.complete(HttpResult.NetworkError(
-                                IllegalStateException("Stream endpoint returned non-SSE success $statusCode")
-                            ))
+                            outcome.complete(HttpResult.Unexpected(CallFailure.UnreadableResponse(
+                                statusCode, IllegalStateException("Stream endpoint returned non-SSE success")
+                            )))
                             events.close()
                         }
 
                         StatusMatch.Unmatched -> {
                             val bytes = response.readRawBytes()
-                            outcome.complete(HttpResult.NetworkError(
-                                IllegalStateException("Unexpected status $statusCode: ${bytes.decodeToString()}")
+                            outcome.complete(HttpResult.Unexpected(
+                                CallFailure.UnexpectedStatus(statusCode, bytes.decodeToString())
                             ))
                             events.close()
                         }
@@ -189,7 +190,7 @@ class KatalystClient(
                 events.close(e)
                 throw e
             } catch (e: Throwable) {
-                if (!outcome.isCompleted) outcome.complete(HttpResult.NetworkError(e))
+                if (!outcome.isCompleted) outcome.complete(HttpResult.Unexpected(CallFailure.NoResponse(e)))
                 events.close(e)
             }
         }
@@ -207,7 +208,7 @@ class KatalystClient(
                     .onCompletion { job.cancel() }
             )
             is HttpResult.Failure -> result
-            is HttpResult.NetworkError -> result
+            is HttpResult.Unexpected -> result
         }
     }
 
@@ -497,19 +498,19 @@ private suspend fun <P, I, E, O, A> decodeResponse(
 
     return when (val match = matchStatusSchema(endpoint, statusCode, isEventStream)) {
         is StatusMatch.Output<O> -> runCatching { decodeBody(match.schema, bytes) }
-            .fold(onSuccess = { HttpResult.Success(it) }, onFailure = { HttpResult.NetworkError(it) })
+            .fold(onSuccess = { HttpResult.Success(it) }, onFailure = { unreadable(statusCode, it) })
 
-        is StatusMatch.EventStream<O> -> HttpResult.NetworkError(
-            IllegalStateException("Endpoint returned an event stream; use stream() instead of call()")
-        )
+        is StatusMatch.EventStream<O> ->
+            unreadable(statusCode, IllegalStateException("Endpoint returned an event stream; use stream() instead of call()"))
 
         is StatusMatch.Error<E> -> decodeFailure(match.schema, statusCode, bytes)
 
-        StatusMatch.Unmatched -> HttpResult.NetworkError(
-            IllegalStateException("Unexpected status $statusCode: ${bytes.decodeToString()}")
-        )
+        StatusMatch.Unmatched -> HttpResult.Unexpected(CallFailure.UnexpectedStatus(statusCode, bytes.decodeToString()))
     }
 }
+
+private fun unreadable(statusCode: Int, cause: Throwable) =
+    HttpResult.Unexpected(CallFailure.UnreadableResponse(statusCode, cause))
 
 private fun <E> decodeFailure(
     schema: BodySchema<E>,
@@ -519,7 +520,7 @@ private fun <E> decodeFailure(
     runCatching { decodeBody(schema, bytes) }
         .fold(
             onSuccess = { HttpResult.Failure(statusCode, it) },
-            onFailure = { HttpResult.NetworkError(it) }
+            onFailure = { unreadable(statusCode, it) }
         )
 
 @Suppress("UNCHECKED_CAST")

@@ -12,6 +12,7 @@ kotlin {
             dependencies {
                 api(libs.ktor3.server.core)
                 api(libs.ktor3.server.sse)
+                implementation(libs.ktor3.server.compression)
 
                 api(project(":http"))
                 api(project(":http-openapi"))

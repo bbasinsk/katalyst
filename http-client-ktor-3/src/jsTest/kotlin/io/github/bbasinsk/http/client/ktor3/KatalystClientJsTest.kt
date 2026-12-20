@@ -1,5 +1,6 @@
 package io.github.bbasinsk.http.client.ktor3
 
+import io.github.bbasinsk.http.CallFailure
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpResult
 import io.github.bbasinsk.schema.Schema
@@ -19,7 +20,7 @@ import kotlin.test.assertIs
 class KatalystClientJsTest {
 
     @Test
-    fun throwable_from_engine_returns_NetworkError() = runTest {
+    fun throwable_from_engine_returns_NoResponse() = runTest {
         val mockEngine = MockEngine { throw Error("JS fetch TypeError simulation") }
         val client = HttpClient(mockEngine)
 
@@ -28,7 +29,7 @@ class KatalystClientJsTest {
 
         val result = KatalystClient(client).call(api)
 
-        assertIs<HttpResult.NetworkError>(result)
+        assertIs<CallFailure.NoResponse>(assertIs<HttpResult.Unexpected>(result).failure)
     }
 
     data class ChatError(val code: String)
@@ -59,7 +60,7 @@ class KatalystClientJsTest {
     }
 
     @Test
-    fun stream_returns_NetworkError_on_undeclared_error_status() = runTest {
+    fun stream_returns_UnexpectedStatus_on_undeclared_error_status() = runTest {
         val mockEngine = MockEngine {
             respond(
                 content = "boom",
@@ -73,13 +74,14 @@ class KatalystClientJsTest {
             .output { sse(Ok) { json { Schema.string() } } }
             .error { status(Conflict) { json { chatErrorSchema } } }
 
-        val networkError = assertIs<HttpResult.NetworkError>(KatalystClient(client).stream(api))
-        assertIs<IllegalStateException>(networkError.cause)
-        assertEquals("Unexpected status 500: boom", networkError.cause.message)
+        val result = assertIs<HttpResult.Unexpected>(KatalystClient(client).stream(api))
+        val failure = assertIs<CallFailure.UnexpectedStatus>(result.failure)
+        assertEquals(500, failure.status)
+        assertEquals("boom", failure.body)
     }
 
     @Test
-    fun stream_returns_NetworkError_on_body_decode_failure_for_declared_error_status() = runTest {
+    fun stream_returns_UnreadableResponse_on_body_decode_failure_for_declared_error_status() = runTest {
         val mockEngine = MockEngine {
             respond(
                 content = "not valid json",
@@ -93,19 +95,20 @@ class KatalystClientJsTest {
             .output { sse(Ok) { json { Schema.string() } } }
             .error { status(Conflict) { json { chatErrorSchema } } }
 
-        assertIs<HttpResult.NetworkError>(KatalystClient(client).stream(api))
+        val result = assertIs<HttpResult.Unexpected>(KatalystClient(client).stream(api))
+        assertEquals(409, assertIs<CallFailure.UnreadableResponse>(result.failure).status)
     }
 
     @Test
-    fun stream_returns_NetworkError_on_connection_failure() = runTest {
+    fun stream_returns_NoResponse_on_connection_failure() = runTest {
         val mockEngine = MockEngine { throw RuntimeException("Connection refused") }
         val client = HttpClient(mockEngine)
 
         val api = Http.post { Root / "chat" }
             .output { sse(Ok) { json { Schema.string() } } }
 
-        val networkError = assertIs<HttpResult.NetworkError>(KatalystClient(client).stream(api))
-        assertIs<RuntimeException>(networkError.cause)
+        val result = assertIs<HttpResult.Unexpected>(KatalystClient(client).stream(api))
+        assertIs<RuntimeException>(assertIs<CallFailure.NoResponse>(result.failure).cause)
     }
 
     @Test
