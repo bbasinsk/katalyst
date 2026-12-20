@@ -4,6 +4,14 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.bbasinsk.http.Http
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
+import io.ktor.client.plugins.sse.sse
+import io.ktor.client.plugins.sse.SSE
+import io.github.bbasinsk.schema.transform
+import io.github.bbasinsk.schema.Schema
+import io.ktor.server.plugins.compression.appliedDecoders
+import io.ktor.util.AttributeKey
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -85,6 +93,10 @@ class ClientClosedTest {
                         handled++
                         success(request.input)
                     }
+                    handle(transfer) { request ->
+                        handled++
+                        success(request.input.text)
+                    }
                 }
             }.start(wait = false)
             try {
@@ -96,6 +108,12 @@ class ClientClosedTest {
         }
         return Recorded(statuses, errors, handled)
     }
+
+    private data class Transfer(val text: String)
+
+    private val transfer = Http.post { Root / "transfer" }
+        .input { formUrlEncoded { Schema.record(Schema.field(Schema.string(), "text") { text }, ::Transfer) } }
+        .output { status(Ok) { plain { string() } } }
 
     private val abandoned = Http.get { Root / "abandoned" }.output { status(Ok) { plain { string() } } }
 
@@ -158,6 +176,13 @@ class ClientClosedTest {
         withUploadServer { port -> dropUpload(port, "/person/avro/echo", "avro/binary", "") }.assertClientClosed()
     }
 
+    @Test
+    fun `an HTTP 1_1 form post the client drops is recorded as 499, not run on part of the form`() {
+        withUploadServer { port ->
+            dropUpload(port, "/transfer", "application/x-www-form-urlencoded", "text=transfer+100")
+        }.assertClientClosed()
+    }
+
     private fun dropUpload(port: Int, path: String, contentType: String, preamble: String) {
         Socket("localhost", port).use { socket ->
             socket.getOutputStream().apply {
@@ -214,6 +239,17 @@ class ClientClosedTest {
         }
     }
 
+    private val GunzipLikeKtorCompression = createApplicationPlugin("GunzipLikeKtorCompression") {
+        on(ReceiveRequestBytes) { call, body ->
+            call.attributes.put(AttributeKey<List<String>>("DecompressionListAttribute"), listOf("gzip"))
+            check(call.request.appliedDecoders == listOf("gzip"))
+            ByteReadChannel(GZIPInputStream(body.toInputStream()).readBytes())
+        }
+    }
+
+    private fun gzip(text: String) =
+        ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text.encodeToByteArray()) } }.toByteArray()
+
     private val echo = Http.post { Root / "echo" }.input { plain { string() } }.output { status(Ok) { plain { string() } } }
 
     @Test
@@ -222,12 +258,26 @@ class ClientClosedTest {
             install(GunzipRequests)
             endpoints { handle(echo) { request -> success(request.input) } }
         }
-        val gzipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write("hi".encodeToByteArray()) } }.toByteArray()
-
         val response = client.post("/echo") {
             header(HttpHeaders.ContentEncoding, "gzip")
             contentType(ContentType.Text.Plain)
-            setBody(gzipped)
+            setBody(gzip("hi"))
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("hi", response.bodyAsText())
+    }
+
+    @Test
+    fun `a gzip upload Ktor's Compression decoded is accepted after it drops Content-Encoding`() = testApplication {
+        application {
+            install(GunzipLikeKtorCompression)
+            endpoints { handle(echo) { request -> success(request.input) } }
+        }
+
+        val response = client.post("/echo") {
+            contentType(ContentType.Text.Plain)
+            setBody(gzip("hi"))
         }
 
         assertEquals(HttpStatusCode.OK, response.status)
@@ -267,5 +317,71 @@ class ClientClosedTest {
         }
 
         assertEquals(1, errors.size, "logged errors: ${errors.map { it.formattedMessage }}")
+    }
+
+    @Test
+    fun `a stream whose own source times out is logged as an error and tells the client`() {
+        val stream = Http.get { Root / "stream" }.output { sse(Ok) { plain { string() } } }
+        lateinit var body: String
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(stream) {
+                            streamingSuccessData(flow<String> {
+                                emit("first")
+                                withTimeout(10) { awaitCancellation() }
+                            })
+                        }
+                    }
+                }
+                body = client.get("/stream").bodyAsText()
+            }
+        }
+
+        assertEquals(1, errors.size, "logged errors: ${errors.map { it.formattedMessage }}")
+        assertTrue("event: error" in body, body)
+    }
+
+    @Test
+    fun `a stream the client leaves logs no error`() {
+        val stream = Http.get { Root / "stream" }.output { sse(Ok) { plain { string() } } }
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(stream) {
+                            streamingSuccessData(flow<String> {
+                                repeat(100) { emit("$it"); delay(20) }
+                            })
+                        }
+                    }
+                }
+                val client = createClient { install(SSE) }
+                var received = 0
+                client.sse("/stream") {
+                    incoming.collect { if (++received >= 2) cancel() }
+                }
+                delay(200)
+            }
+        }
+
+        assertTrue(errors.isEmpty(), "logged errors: ${errors.map { it.formattedMessage }}")
+    }
+
+    private fun unencodable(failure: Exception) = Http.get { Root / "abandoned" }
+        .output { status(Ok) { json { Schema.string().transform<String, String>({ it }) { throw failure } } } }
+
+    @Test
+    fun `a cancellation while writing an unsent response is recorded as 499`() {
+        val answer = answer { handle(unencodable(CancellationException("client went away"))) { success("x") } }
+
+        assertEquals(HttpStatusCode(499, "Client Closed Request"), answer.status)
+        assertTrue(answer.errors.isEmpty(), "logged errors: ${answer.errors.map { it.formattedMessage }}")
+    }
+
+    @Test
+    fun `a failure while writing an unsent response is a server error`() {
+        answer { handle(unencodable(IllegalStateException("cannot encode"))) { success("x") } }.assertServerError()
     }
 }

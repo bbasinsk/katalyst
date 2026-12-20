@@ -29,6 +29,7 @@ import io.github.bbasinsk.validation.*
 import io.ktor.http.*
 import io.ktor.http.HttpStatusCode.Companion.UnprocessableEntity
 import io.ktor.http.content.*
+import io.ktor.server.plugins.compression.appliedDecoders
 import io.ktor.server.request.*
 import io.ktor.utils.io.charsets.Charsets
 import io.ktor.utils.io.core.String
@@ -42,6 +43,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.io.EOFException
 import kotlinx.io.readByteArray
@@ -239,10 +241,13 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
 
 private suspend fun RoutingCall.receiveBody(): ByteArray {
     val body = receive<ByteArray>()
-    val declared = request.contentLength().takeIf { request.header(HttpHeaders.ContentEncoding) == null }
+    val declared = request.contentLength().takeUnless { wasDecoded() }
     if (declared != null && body.size < declared) throw EOFException("Request body ended after ${body.size} of $declared bytes")
     return body
 }
+
+private fun RoutingCall.wasDecoded() =
+    request.header(HttpHeaders.ContentEncoding) != null || request.appliedDecoders.isNotEmpty()
 
 private suspend fun RoutingCall.receiveBodyText(): String =
     String(receiveBody(), charset = request.contentCharset() ?: Charsets.UTF_8)
@@ -282,7 +287,7 @@ private suspend fun <A> RoutingCall.receiveMultipart(schema: Schema.Record<A>): 
 
 @Suppress("UNCHECKED_CAST")
 private suspend fun <A> RoutingCall.receiveFormUrlEncoded(schema: Schema.Record<A>): Validation<SchemaError, A> {
-    val params = receiveParameters()
+    val params = parseQueryString(receiveBodyText())
     val schemaFields = schema.unsafeFields
     val fieldValues = schemaFields.map { field ->
         val values = params.getAll(field.name)
@@ -431,9 +436,8 @@ private suspend fun <A> RoutingCall.respondSSE(
                 events.collect { event ->
                     channel.writeSSEEvent(bodySchema, event)
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                if (e is CancellationException && !currentCoroutineContext().isActive) throw e
                 if (channel.isClosedForWrite) return
                 runCatching {
                     channel.writeFully("event: error\ndata: An error occurred\n\n".encodeToByteArray())
