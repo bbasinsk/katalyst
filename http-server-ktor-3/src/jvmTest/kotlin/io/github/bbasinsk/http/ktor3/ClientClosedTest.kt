@@ -3,6 +3,8 @@ package io.github.bbasinsk.http.ktor3
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import io.github.bbasinsk.http.Http
+import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.hooks.ResponseSent
@@ -10,7 +12,12 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.EngineConnectorBuilder
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.response.respond
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.net.Socket
@@ -58,6 +65,20 @@ class ClientClosedTest {
         return Recorded(statuses, appender.list.filter { it.level == Level.ERROR }, handled)
     }
 
+    private fun errorLogs(block: () -> Unit): List<ILoggingEvent> {
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
+        root.addAppender(appender)
+        try {
+            block()
+        } finally {
+            root.detachAppender(appender)
+        }
+        return appender.list.filter { it.level == Level.ERROR }
+    }
+
+    private val abandoned = Http.get { Root / "abandoned" }.output { status(Ok) { plain { string() } } }
+
     private fun Recorded.assertClientClosed() {
         assertEquals(0, handled)
         assertEquals(listOf(HttpStatusCode(499, "Client Closed Request")), statuses)
@@ -104,5 +125,44 @@ class ClientClosedTest {
                 Thread.sleep(300)
             }
         }.assertClientClosed()
+    }
+
+    @Test
+    fun `a handler that responds and then cancels itself keeps its response without an error`() {
+        var status: HttpStatusCode? = null
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(abandoned) { request ->
+                            request.context.respond(HttpStatusCode.Forbidden)
+                            throw CancellationException("Forbidden")
+                        }
+                    }
+                }
+                status = client.get("/abandoned").status
+            }
+        }
+
+        assertEquals(HttpStatusCode.Forbidden, status)
+        assertTrue(errors.isEmpty(), "logged errors: ${errors.map { it.formattedMessage }}")
+    }
+
+    @Test
+    fun `a handler that times out while the client waits is a server error, not 499`() {
+        var status: HttpStatusCode? = null
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(abandoned) { withTimeout(10) { awaitCancellation() } }
+                    }
+                }
+                status = client.get("/abandoned").status
+            }
+        }
+
+        assertEquals(HttpStatusCode.InternalServerError, status)
+        assertEquals(1, errors.size)
     }
 }

@@ -40,6 +40,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 
@@ -115,7 +116,7 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
     val received = try {
         call.receiveRequest(endpoint.api.input)
     } catch (e: Exception) {
-        if (e.isClientGone()) return@interceptor call.respondClientClosed(e)
+        if (e is CancellationException || e.isChannelClosedException()) return@interceptor call.respondClientClosed(e)
         throw e
     }
     val input = received.getOrElse { errors ->
@@ -146,16 +147,22 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
             }
         }
     } catch (e: Exception) {
-        if (e.isClientGone()) call.respondClientClosed(e)
-        else call.respondInternalServerError("Unhandled exception in endpoint handler", e)
+        call.respondHandlerFailure(e)
     }
 }
 
-private fun Exception.isClientGone() = this is CancellationException || isChannelClosedException()
+private suspend fun RoutingCall.respondHandlerFailure(e: Exception) {
+    when {
+        response.isSent && e is CancellationException -> Unit
+        response.isSent -> application.environment.log.error("Endpoint handler failed after responding", e)
+        e.isChannelClosedException() -> respondClientClosed(e)
+        e is CancellationException && !currentCoroutineContext().isActive -> respondClientClosed(e)
+        else -> respondInternalServerError("Unhandled exception in endpoint handler", e)
+    }
+}
 
 private val ClientClosedRequest = HttpStatusCode(499, "Client Closed Request")
 
-/** The client went away mid-request: nothing reaches it, so the status is for logs and traces, not an error. */
 private suspend fun RoutingCall.respondClientClosed(cause: Exception) {
     application.environment.log.info("Client closed the request: ${cause.message}")
     withContext(NonCancellable) { respond(ClientClosedRequest) }
