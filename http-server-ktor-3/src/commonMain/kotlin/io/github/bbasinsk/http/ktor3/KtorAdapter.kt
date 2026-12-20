@@ -42,6 +42,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.io.EOFException
 import kotlinx.io.readByteArray
 
 fun <Path, Input, Error, Output, Auth> RoutingNode.httpEndpointToRoute(
@@ -116,7 +117,7 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
     val received = try {
         call.receiveRequest(endpoint.api.input)
     } catch (e: Exception) {
-        if (e is CancellationException || e.isChannelClosedException()) return@interceptor call.respondClientClosed(e)
+        if (e.endedRequestBody()) return@interceptor call.respondClientClosed(e)
         throw e
     }
     val input = received.getOrElse { errors ->
@@ -124,9 +125,13 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         return@interceptor call.respondJson(UnprocessableEntity, Schema.list(SchemaError.schema), errors)
     }
 
-    return@interceptor try {
-        val response = endpoint.respond(Request(path, input, auth, call))
+    val response = try {
+        endpoint.respond(Request(path, input, auth, call))
+    } catch (e: Exception) {
+        return@interceptor call.respondHandlerFailure(e)
+    }
 
+    return@interceptor try {
         when (response) {
             is Response.CompletionError -> call.respondSchema(endpoint.api.error, response.value)
             is Response.CompletionSuccess -> call.respondSchema(endpoint.api.output, response.value)
@@ -147,7 +152,8 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
             }
         }
     } catch (e: Exception) {
-        call.respondHandlerFailure(e)
+        if (e is CancellationException || e.isChannelClosedException()) call.respondClientClosed(e)
+        else call.respondHandlerFailure(e)
     }
 }
 
@@ -155,17 +161,21 @@ private suspend fun RoutingCall.respondHandlerFailure(e: Exception) {
     when {
         response.isSent && e is CancellationException -> Unit
         response.isSent -> application.environment.log.error("Endpoint handler failed after responding", e)
-        e.isChannelClosedException() -> respondClientClosed(e)
         e is CancellationException && !currentCoroutineContext().isActive -> respondClientClosed(e)
         else -> respondInternalServerError("Unhandled exception in endpoint handler", e)
     }
 }
 
+private fun Exception.endedRequestBody() =
+    this is CancellationException ||
+        isChannelClosedException() ||
+        generateSequence<Throwable>(this) { it.cause }.any { it is EOFException }
+
 private val ClientClosedRequest = HttpStatusCode(499, "Client Closed Request")
 
 private suspend fun RoutingCall.respondClientClosed(cause: Exception) {
     application.environment.log.info("Client closed the request: ${cause.message}")
-    withContext(NonCancellable) { respond(ClientClosedRequest) }
+    if (!response.isSent) withContext(NonCancellable) { respond(ClientClosedRequest) }
 }
 
 private suspend fun RoutingCall.respondInternalServerError(message: String, cause: Throwable) {

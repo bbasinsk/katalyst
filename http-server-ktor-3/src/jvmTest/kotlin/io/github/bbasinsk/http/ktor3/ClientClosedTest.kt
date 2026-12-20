@@ -165,4 +165,40 @@ class ClientClosedTest {
         assertEquals(HttpStatusCode.InternalServerError, status)
         assertEquals(1, errors.size)
     }
+
+    @Test
+    fun `a handler that hits end of input from its own upstream is a server error, not 499`() {
+        var status: HttpStatusCode? = null
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(abandoned) { throw java.io.EOFException("upstream response ended early") }
+                    }
+                }
+                status = client.get("/abandoned").status
+            }
+        }
+
+        assertEquals(HttpStatusCode.InternalServerError, status)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `a handler whose upstream connection closes is a server error, not 499`() {
+        var status: HttpStatusCode? = null
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(abandoned) { throw java.io.IOException("upstream failed", java.nio.channels.ClosedChannelException()) }
+                    }
+                }
+                status = client.get("/abandoned").status
+            }
+        }
+
+        assertEquals(HttpStatusCode.InternalServerError, status)
+        assertEquals(1, errors.size)
+    }
 }
