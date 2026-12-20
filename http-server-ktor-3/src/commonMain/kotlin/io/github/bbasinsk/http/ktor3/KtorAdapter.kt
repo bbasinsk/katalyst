@@ -42,7 +42,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.io.EOFException
 import kotlinx.io.readByteArray
@@ -161,9 +160,8 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
 
 private suspend fun RoutingCall.respondHandlerFailure(e: Exception) {
     when {
-        response.isSent && e is CancellationException -> Unit
-        response.isSent -> application.environment.log.error("Endpoint handler failed after responding", e)
-        e is CancellationException && !currentCoroutineContext().isActive -> respondClientClosed(e)
+        response.isCommitted && e is CancellationException -> Unit
+        response.isCommitted -> application.environment.log.error("Endpoint handler failed after responding", e)
         else -> respondInternalServerError("Unhandled exception in endpoint handler", e)
     }
 }
@@ -177,7 +175,7 @@ private val ClientClosedRequest = HttpStatusCode(499, "Client Closed Request")
 
 private suspend fun RoutingCall.respondClientClosed(cause: Exception) {
     application.environment.log.info("Client closed the request: ${cause.message}")
-    if (!response.isSent) withContext(NonCancellable) { respond(ClientClosedRequest) }
+    if (!response.isCommitted) withContext(NonCancellable) { respond(ClientClosedRequest) }
 }
 
 private suspend fun RoutingCall.respondInternalServerError(message: String, cause: Throwable) {
@@ -241,7 +239,7 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
 
 private suspend fun RoutingCall.receiveBody(): ByteArray {
     val body = receive<ByteArray>()
-    val declared = request.contentLength()
+    val declared = request.contentLength().takeIf { request.header(HttpHeaders.ContentEncoding) == null }
     if (declared != null && body.size < declared) throw EOFException("Request body ended after ${body.size} of $declared bytes")
     return body
 }
@@ -436,8 +434,7 @@ private suspend fun <A> RoutingCall.respondSSE(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e.isChannelClosedException()) return
-
+                if (channel.isClosedForWrite) return
                 runCatching {
                     channel.writeFully("event: error\ndata: An error occurred\n\n".encodeToByteArray())
                     channel.flush()

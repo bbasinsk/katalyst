@@ -5,6 +5,20 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.bbasinsk.http.Http
 import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.server.application.hooks.ReceiveRequestBytes
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import java.util.zip.GZIPInputStream
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.flow.flow
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.hooks.ResponseSent
@@ -191,5 +205,67 @@ class ClientClosedTest {
         answer {
             handle(abandoned) { throw java.io.IOException("upstream failed", java.nio.channels.ClosedChannelException()) }
         }.assertServerError()
+    }
+
+    private val GunzipRequests = createApplicationPlugin("GunzipRequests") {
+        on(ReceiveRequestBytes) { call, body ->
+            if (call.request.headers[HttpHeaders.ContentEncoding] != "gzip") body
+            else ByteReadChannel(GZIPInputStream(body.toInputStream()).readBytes())
+        }
+    }
+
+    private val echo = Http.post { Root / "echo" }.input { plain { string() } }.output { status(Ok) { plain { string() } } }
+
+    @Test
+    fun `a gzip upload the server decompresses is accepted, not mistaken for a drop`() = testApplication {
+        application {
+            install(GunzipRequests)
+            endpoints { handle(echo) { request -> success(request.input) } }
+        }
+        val gzipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write("hi".encodeToByteArray()) } }.toByteArray()
+
+        val response = client.post("/echo") {
+            header(HttpHeaders.ContentEncoding, "gzip")
+            contentType(ContentType.Text.Plain)
+            setBody(gzipped)
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("hi", response.bodyAsText())
+    }
+
+    @Test
+    fun `a chunked upload without a declared length is accepted`() = testApplication {
+        application { endpoints { handle(echo) { request -> success(request.input) } } }
+
+        val response = client.post("/echo") {
+            contentType(ContentType.Text.Plain)
+            setBody(ByteReadChannel("chunked body"))
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("chunked body", response.bodyAsText())
+    }
+
+    @Test
+    fun `a stream whose own source closes is logged as an error, not mistaken for a client drop`() {
+        val stream = Http.get { Root / "stream" }.output { sse(Ok) { plain { string() } } }
+        val errors = errorLogs {
+            testApplication {
+                application {
+                    endpoints {
+                        handle(stream) {
+                            streamingSuccessData(flow<String> {
+                                emit("first")
+                                throw java.io.IOException("upstream feed closed", java.nio.channels.ClosedChannelException())
+                            })
+                        }
+                    }
+                }
+                client.get("/stream").bodyAsText()
+            }
+        }
+
+        assertEquals(1, errors.size, "logged errors: ${errors.map { it.formattedMessage }}")
     }
 }
