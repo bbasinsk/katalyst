@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.10.0...katalyst-v0.11.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **http:** HttpResult.NetworkError(cause) is now HttpResult.Unexpected(failure: CallFailure).
+
+### Features
+
+* **http:** tell a dropped connection from a server error, and record abandoned uploads as 499 ([#164](https://github.com/bbasinsk/katalyst/issues/164)) ([ca63007](https://github.com/bbasinsk/katalyst/commit/ca63007286a6de35bf05225868f2503ca7827b9f))
+
 ## [0.10.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.9.0...katalyst-v0.10.0) (2026-12-10)
 
 
