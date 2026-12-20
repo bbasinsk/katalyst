@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory
 import java.io.File
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,39 +32,7 @@ class ClientClosedTest {
 
     private class Recorded(val statuses: List<HttpStatusCode>, val errors: List<ILoggingEvent>, val handled: Int)
 
-    private fun withUploadServer(block: (port: Int) -> Unit): Recorded {
-        val statuses = CopyOnWriteArrayList<HttpStatusCode>()
-        var handled = 0
-        val appender = ListAppender<ILoggingEvent>().apply { start() }
-        val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
-        root.addAppender(appender)
-
-        val server = embeddedServer(Netty, configure = {
-            connectors.add(EngineConnectorBuilder().apply { port = 0 })
-            enableHttp2 = true
-            enableH2c = true
-        }) {
-            install(createApplicationPlugin("RecordStatus") {
-                on(ResponseSent) { call -> call.response.status()?.let(statuses::add) }
-            })
-            endpoints {
-                handle(MultipartEndpoints.multiPartList) { request ->
-                    handled++
-                    success("${request.input.images.size}")
-                }
-            }
-        }.start(wait = false)
-
-        try {
-            val port = runBlocking { server.engine.resolvedConnectors().first().port }
-            block(port)
-            Thread.sleep(500)
-        } finally {
-            server.stop(0, 0)
-            root.detachAppender(appender)
-        }
-        return Recorded(statuses, appender.list.filter { it.level == Level.ERROR }, handled)
-    }
+    private class Answer(val status: HttpStatusCode, val errors: List<ILoggingEvent>)
 
     private fun errorLogs(block: () -> Unit): List<ILoggingEvent> {
         val appender = ListAppender<ILoggingEvent>().apply { start() }
@@ -77,7 +46,56 @@ class ClientClosedTest {
         return appender.list.filter { it.level == Level.ERROR }
     }
 
+    private fun withUploadServer(block: (port: Int) -> Unit): Recorded {
+        val statuses = CopyOnWriteArrayList<HttpStatusCode>()
+        val responded = CountDownLatch(1)
+        var handled = 0
+        val errors = errorLogs {
+            val server = embeddedServer(Netty, configure = {
+                connectors.add(EngineConnectorBuilder().apply { port = 0 })
+                enableHttp2 = true
+                enableH2c = true
+            }) {
+                install(createApplicationPlugin("RecordStatus") {
+                    on(ResponseSent) { call ->
+                        call.response.status()?.let(statuses::add)
+                        responded.countDown()
+                    }
+                })
+                endpoints {
+                    handle(MultipartEndpoints.multiPartList) { request ->
+                        handled++
+                        success("${request.input.images.size}")
+                    }
+                }
+            }.start(wait = false)
+            try {
+                block(runBlocking { server.engine.resolvedConnectors().first().port })
+                assertTrue(responded.await(10, TimeUnit.SECONDS), "no response was recorded")
+            } finally {
+                server.stop(0, 0)
+            }
+        }
+        return Recorded(statuses, errors, handled)
+    }
+
     private val abandoned = Http.get { Root / "abandoned" }.output { status(Ok) { plain { string() } } }
+
+    private fun answer(routes: HttpEndpoints.() -> Unit): Answer {
+        var status: HttpStatusCode? = null
+        val errors = errorLogs {
+            testApplication {
+                application { endpoints(routes) }
+                status = client.get("/abandoned").status
+            }
+        }
+        return Answer(checkNotNull(status), errors)
+    }
+
+    private fun Answer.assertServerError() {
+        assertEquals(HttpStatusCode.InternalServerError, status)
+        assertEquals(1, errors.size)
+    }
 
     private fun Recorded.assertClientClosed() {
         assertEquals(0, handled)
@@ -129,76 +147,31 @@ class ClientClosedTest {
 
     @Test
     fun `a handler that responds and then cancels itself keeps its response without an error`() {
-        var status: HttpStatusCode? = null
-        val errors = errorLogs {
-            testApplication {
-                application {
-                    endpoints {
-                        handle(abandoned) { request ->
-                            request.context.respond(HttpStatusCode.Forbidden)
-                            throw CancellationException("Forbidden")
-                        }
-                    }
-                }
-                status = client.get("/abandoned").status
+        val answer = answer {
+            handle(abandoned) { request ->
+                request.context.respond(HttpStatusCode.Forbidden)
+                throw CancellationException("Forbidden")
             }
         }
 
-        assertEquals(HttpStatusCode.Forbidden, status)
-        assertTrue(errors.isEmpty(), "logged errors: ${errors.map { it.formattedMessage }}")
+        assertEquals(HttpStatusCode.Forbidden, answer.status)
+        assertTrue(answer.errors.isEmpty(), "logged errors: ${answer.errors.map { it.formattedMessage }}")
     }
 
     @Test
     fun `a handler that times out while the client waits is a server error, not 499`() {
-        var status: HttpStatusCode? = null
-        val errors = errorLogs {
-            testApplication {
-                application {
-                    endpoints {
-                        handle(abandoned) { withTimeout(10) { awaitCancellation() } }
-                    }
-                }
-                status = client.get("/abandoned").status
-            }
-        }
-
-        assertEquals(HttpStatusCode.InternalServerError, status)
-        assertEquals(1, errors.size)
+        answer { handle(abandoned) { withTimeout(10) { awaitCancellation() } } }.assertServerError()
     }
 
     @Test
     fun `a handler that hits end of input from its own upstream is a server error, not 499`() {
-        var status: HttpStatusCode? = null
-        val errors = errorLogs {
-            testApplication {
-                application {
-                    endpoints {
-                        handle(abandoned) { throw java.io.EOFException("upstream response ended early") }
-                    }
-                }
-                status = client.get("/abandoned").status
-            }
-        }
-
-        assertEquals(HttpStatusCode.InternalServerError, status)
-        assertEquals(1, errors.size)
+        answer { handle(abandoned) { throw java.io.EOFException("upstream response ended early") } }.assertServerError()
     }
 
     @Test
     fun `a handler whose upstream connection closes is a server error, not 499`() {
-        var status: HttpStatusCode? = null
-        val errors = errorLogs {
-            testApplication {
-                application {
-                    endpoints {
-                        handle(abandoned) { throw java.io.IOException("upstream failed", java.nio.channels.ClosedChannelException()) }
-                    }
-                }
-                status = client.get("/abandoned").status
-            }
-        }
-
-        assertEquals(HttpStatusCode.InternalServerError, status)
-        assertEquals(1, errors.size)
+        answer {
+            handle(abandoned) { throw java.io.IOException("upstream failed", java.nio.channels.ClosedChannelException()) }
+        }.assertServerError()
     }
 }
