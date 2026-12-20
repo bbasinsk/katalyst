@@ -155,7 +155,7 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
             }
         }
     } catch (e: Exception) {
-        if (e is CancellationException || e.isChannelClosedException()) call.respondClientClosed(e)
+        if (e.cancelsThisCall() || e.isChannelClosedException()) call.respondClientClosed(e)
         else call.respondHandlerFailure(e)
     }
 }
@@ -167,6 +167,9 @@ private suspend fun RoutingCall.respondHandlerFailure(e: Exception) {
         else -> respondInternalServerError("Unhandled exception in endpoint handler", e)
     }
 }
+
+private suspend fun Exception.cancelsThisCall() =
+    this is CancellationException && !currentCoroutineContext().isActive
 
 private fun Exception.endedRequestBody() =
     this is CancellationException ||
@@ -437,7 +440,7 @@ private suspend fun <A> RoutingCall.respondSSE(
                     channel.writeSSEEvent(bodySchema, event)
                 }
             } catch (e: Exception) {
-                if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+                if (e.cancelsThisCall()) throw e
                 if (channel.isClosedForWrite) return
                 runCatching {
                     channel.writeFully("event: error\ndata: An error occurred\n\n".encodeToByteArray())

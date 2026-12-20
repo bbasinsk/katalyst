@@ -373,11 +373,8 @@ class ClientClosedTest {
         .output { status(Ok) { json { Schema.string().transform<String, String>({ it }) { throw failure } } } }
 
     @Test
-    fun `a cancellation while writing an unsent response is recorded as 499`() {
-        val answer = answer { handle(unencodable(CancellationException("client went away"))) { success("x") } }
-
-        assertEquals(HttpStatusCode(499, "Client Closed Request"), answer.status)
-        assertTrue(answer.errors.isEmpty(), "logged errors: ${answer.errors.map { it.formattedMessage }}")
+    fun `a cancellation the server raises while writing is a server error, not 499`() {
+        answer { handle(unencodable(CancellationException("encoder timed out"))) { success("x") } }.assertServerError()
     }
 
     @Test
