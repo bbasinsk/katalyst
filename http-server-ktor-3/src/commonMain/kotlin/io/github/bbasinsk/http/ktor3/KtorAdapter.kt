@@ -30,6 +30,8 @@ import io.ktor.http.*
 import io.ktor.http.HttpStatusCode.Companion.UnprocessableEntity
 import io.ktor.http.content.*
 import io.ktor.server.request.*
+import io.ktor.utils.io.charsets.Charsets
+import io.ktor.utils.io.core.String
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
@@ -208,7 +210,7 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
         is BodySchema.Single -> if (request.schema() is Schema.Empty) {
             Validation.valid(null) as Validation<SchemaError, A>
         } else when (request.contentType) {
-            is ContentType.Image -> Validation.valid(receive<ByteArray>()) as Validation<SchemaError, A>
+            is ContentType.Image -> Validation.valid(receiveBody()) as Validation<SchemaError, A>
             ContentType.Avro -> receiveAvro(request.schema())
             ContentType.Json -> receiveJson(request.schema()).mapInvalid { SchemaError(it.reason()) }
             ContentType.MultipartFormData -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
@@ -223,11 +225,11 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
                 receiveFormUrlEncoded(it)
             }
 
-            ContentType.Plain -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
+            ContentType.Plain -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
                 SchemaError(it.message ?: "Error decoding")
             }
 
-            ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
+            ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
                 SchemaError(it.message ?: "Error decoding")
             }
 
@@ -237,13 +239,21 @@ private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Vali
         }
     }
 
+private suspend fun RoutingCall.receiveBody(): ByteArray {
+    val body = receive<ByteArray>()
+    val declared = request.contentLength()
+    if (declared != null && body.size < declared) throw EOFException("Request body ended after ${body.size} of $declared bytes")
+    return body
+}
+
+private suspend fun RoutingCall.receiveBodyText(): String =
+    String(receiveBody(), charset = request.contentCharset() ?: Charsets.UTF_8)
+
 private suspend fun <A> RoutingCall.receiveAvro(schema: Schema<A>): Validation<SchemaError, A> =
-    Validation.runCatching { receive<ByteArray>() }
-        .mapInvalid { SchemaError(it.toString()) }
-        .andThen { bytes -> schema.deserializeIgnoringSchemaId(bytes).mapInvalid { SchemaError(it.reason()) } }
+    schema.deserializeIgnoringSchemaId(receiveBody()).mapInvalid { SchemaError(it.reason()) }
 
 private suspend fun <A> RoutingCall.receiveJson(schema: Schema<A>): Validation<InvalidJson, A> =
-    schema.decodeFromJsonBytes(receive<ByteArray>())
+    schema.decodeFromJsonBytes(receiveBody())
 
 private suspend fun <A> RoutingCall.receiveMultipart(schema: Schema.Record<A>): Validation<SchemaError, A> {
     val schemaFields = schema.unsafeFields

@@ -67,6 +67,10 @@ class ClientClosedTest {
                         handled++
                         success("${request.input.images.size}")
                     }
+                    handle(PersonEndpoints.avroPersonEcho) { request ->
+                        handled++
+                        success(request.input)
+                    }
                 }
             }.start(wait = false)
             try {
@@ -124,25 +128,39 @@ class ClientClosedTest {
 
     @Test
     fun `an HTTP 1_1 upload the client drops is recorded as 499 without an error`() {
+        val boundary = "katalyst"
         withUploadServer { port ->
-            Socket("localhost", port).use { socket ->
-                val boundary = "katalyst"
-                socket.getOutputStream().apply {
-                    write(
-                        (
-                            "POST /import/recipes HTTP/1.1\r\n" +
-                                "Host: localhost\r\n" +
-                                "Content-Type: multipart/form-data; boundary=$boundary\r\n" +
-                                "Content-Length: 2000000\r\n\r\n" +
-                                "--$boundary\r\nContent-Disposition: form-data; name=\"images\"; filename=\"scan.jpg\"\r\n\r\n"
-                            ).encodeToByteArray()
-                    )
-                    write(ByteArray(10_000))
-                    flush()
-                }
-                Thread.sleep(300)
-            }
+            dropUpload(
+                port,
+                "/import/recipes",
+                "multipart/form-data; boundary=$boundary",
+                "--$boundary\r\nContent-Disposition: form-data; name=\"images\"; filename=\"scan.jpg\"\r\n\r\n",
+            )
         }.assertClientClosed()
+    }
+
+    @Test
+    fun `an HTTP 1_1 Avro upload the client drops is recorded as 499, not invalid input`() {
+        withUploadServer { port -> dropUpload(port, "/person/avro/echo", "avro/binary", "") }.assertClientClosed()
+    }
+
+    private fun dropUpload(port: Int, path: String, contentType: String, preamble: String) {
+        Socket("localhost", port).use { socket ->
+            socket.getOutputStream().apply {
+                write(
+                    (
+                        "POST $path HTTP/1.1\r\n" +
+                            "Host: localhost\r\n" +
+                            "Content-Type: $contentType\r\n" +
+                            "Content-Length: 2000000\r\n\r\n" +
+                            preamble
+                        ).encodeToByteArray()
+                )
+                write(ByteArray(10_000))
+                flush()
+            }
+            Thread.sleep(300)
+        }
     }
 
     @Test
