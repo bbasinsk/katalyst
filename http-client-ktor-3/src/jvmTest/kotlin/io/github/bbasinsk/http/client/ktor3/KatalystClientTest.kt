@@ -1,6 +1,7 @@
 package io.github.bbasinsk.http.client.ktor3
 
 import io.github.bbasinsk.http.AuthCredential
+import io.github.bbasinsk.http.CallFailure
 import io.github.bbasinsk.http.AuthResult
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpResult
@@ -166,7 +167,7 @@ class KatalystClientTest {
     }
 
     @Test
-    fun `connection failure returns NetworkError`() = runTest {
+    fun `connection failure returns NoResponse`() = runTest {
         val mockEngine = MockEngine { throw IOException("Connection refused") }
         val client = HttpClient(mockEngine)
 
@@ -176,12 +177,31 @@ class KatalystClientTest {
         val katalystClient = KatalystClient(client)
         val result = katalystClient.call(api)
 
-        assertIs<HttpResult.NetworkError>(result)
-        assertIs<IOException>(result.cause)
+        val failure = assertIs<CallFailure.NoResponse>(assertIs<HttpResult.Unexpected>(result).failure)
+        assertIs<IOException>(failure.cause)
     }
 
     @Test
-    fun `malformed response body returns NetworkError`() = runTest {
+    fun `undeclared status returns UnexpectedStatus with its status and body`() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = "Internal Server Error",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, "text/plain")
+            )
+        }
+        val api = Http.get { Root / "users" }
+            .output { status(Ok) { json { userSchema } } }
+
+        val result = KatalystClient(HttpClient(mockEngine)).call(api)
+
+        val failure = assertIs<CallFailure.UnexpectedStatus>(assertIs<HttpResult.Unexpected>(result).failure)
+        assertEquals(500, failure.status)
+        assertEquals("Internal Server Error", failure.body)
+    }
+
+    @Test
+    fun `malformed response body returns UnreadableResponse`() = runTest {
         val mockEngine = MockEngine {
             respond(
                 content = "not valid json",
@@ -197,7 +217,8 @@ class KatalystClientTest {
         val katalystClient = KatalystClient(client)
         val result = katalystClient.call(api)
 
-        assertIs<HttpResult.NetworkError>(result)
+        val failure = assertIs<CallFailure.UnreadableResponse>(assertIs<HttpResult.Unexpected>(result).failure)
+        assertEquals(200, failure.status)
     }
 
     @Test
@@ -258,7 +279,7 @@ class KatalystClientTest {
     }
 
     @Test
-    fun `stream returns NetworkError on undeclared error status`() = runTest {
+    fun `stream returns UnexpectedStatus on undeclared error status`() = runTest {
         val mockEngine = MockEngine {
             respond(
                 content = "boom",
@@ -272,13 +293,14 @@ class KatalystClientTest {
             .output { sse(Ok) { json { Schema.string() } } }
             .error { status(Conflict) { json { chatErrorSchema } } }
 
-        val networkError = assertIs<HttpResult.NetworkError>(KatalystClient(client).stream(api))
-        assertIs<IllegalStateException>(networkError.cause)
-        assertEquals("Unexpected status 500: boom", networkError.cause.message)
+        val result = assertIs<HttpResult.Unexpected>(KatalystClient(client).stream(api))
+        val failure = assertIs<CallFailure.UnexpectedStatus>(result.failure)
+        assertEquals(500, failure.status)
+        assertEquals("boom", failure.body)
     }
 
     @Test
-    fun `stream returns NetworkError on body decode failure for declared error status`() = runTest {
+    fun `stream returns UnreadableResponse on body decode failure for declared error status`() = runTest {
         val mockEngine = MockEngine {
             respond(
                 content = "not valid json",
@@ -292,19 +314,20 @@ class KatalystClientTest {
             .output { sse(Ok) { json { Schema.string() } } }
             .error { status(Conflict) { json { chatErrorSchema } } }
 
-        assertIs<HttpResult.NetworkError>(KatalystClient(client).stream(api))
+        val result = assertIs<HttpResult.Unexpected>(KatalystClient(client).stream(api))
+        assertEquals(409, assertIs<CallFailure.UnreadableResponse>(result.failure).status)
     }
 
     @Test
-    fun `stream returns NetworkError on connection failure`() = runTest {
+    fun `stream returns NoResponse on connection failure`() = runTest {
         val mockEngine = MockEngine { throw IOException("Connection refused") }
         val client = HttpClient(mockEngine)
 
         val api = Http.post { Root / "chat" }
             .output { sse(Ok) { json { Schema.string() } } }
 
-        val networkError = assertIs<HttpResult.NetworkError>(KatalystClient(client).stream(api))
-        assertIs<IOException>(networkError.cause)
+        val result = assertIs<HttpResult.Unexpected>(KatalystClient(client).stream(api))
+        assertIs<IOException>(assertIs<CallFailure.NoResponse>(result.failure).cause)
     }
 
     @Test
@@ -637,7 +660,7 @@ class KatalystClientTest {
     }
 
     @Test
-    fun `request timeout returns NetworkError`() = runTest {
+    fun `request timeout returns NoResponse`() = runTest {
         val mockEngine = MockEngine {
             delay(500)
             respond(
@@ -656,6 +679,6 @@ class KatalystClientTest {
         val katalystClient = KatalystClient(client)
         val result = katalystClient.call(api)
 
-        assertIs<HttpResult.NetworkError>(result)
+        assertIs<CallFailure.NoResponse>(assertIs<HttpResult.Unexpected>(result).failure)
     }
 }

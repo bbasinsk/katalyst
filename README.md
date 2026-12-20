@@ -109,7 +109,7 @@ val result = client.call(getPerson, 42)
 when (result) {
     is HttpResult.Success -> println("Got: ${result.value}")
     is HttpResult.Failure -> println("Error ${result.status}: ${result.error}")
-    is HttpResult.NetworkError -> println("Network error: ${result.cause.message}")
+    is HttpResult.Unexpected -> println("Unexpected: ${result.failure.message}")
 }
 ```
 

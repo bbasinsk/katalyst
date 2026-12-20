@@ -68,19 +68,25 @@ Every `call()` returns an `HttpResult<E, O>`:
 sealed interface HttpResult<out E, out A> {
     data class Success<A>(val value: A) : HttpResult<Nothing, A>
     data class Failure<E>(val status: Int, val error: E) : HttpResult<E, Nothing>
-    data class NetworkError(val cause: Throwable) : HttpResult<Nothing, Nothing>
+    data class Unexpected(val failure: CallFailure) : HttpResult<Nothing, Nothing>
+}
+
+sealed class CallFailure : Exception {
+    class NoResponse(val cause: Throwable)                // connection failure, timeout, or a client plugin's throw
+    class UnexpectedStatus(val status: Int, val body: String) // a status the endpoint does not declare
+    class UnreadableResponse(val status: Int, val cause: Throwable) // a declared status whose body did not decode
 }
 ```
 
 - **`Success`** - Response matched a declared output status and body was decoded
 - **`Failure`** - Response matched a declared error status; typed error is available
-- **`NetworkError`** - Connection failure, timeout, or malformed response body
+- **`Unexpected`** - No declared outcome; `failure` says whether no response arrived, the status was undeclared, or the body did not decode. `CallFailure` is an `Exception`, so a caller can rethrow it as is
 
 ```kotlin
 when (result) {
     is HttpResult.Success -> println("Got user: ${result.value}")
     is HttpResult.Failure -> println("Error ${result.status}: ${result.error}")
-    is HttpResult.NetworkError -> println("Network error: ${result.cause.message}")
+    is HttpResult.Unexpected -> println("Unexpected: ${result.failure.message}")
 }
 ```
 
@@ -110,14 +116,14 @@ val streamApi = Http.get { Root / "stream" }
 
 when (val result = client.stream(streamApi)) {
     is HttpResult.Failure -> println("HTTP ${result.status}: ${result.error}")
-    is HttpResult.NetworkError -> println("Transport error: ${result.cause}")
+    is HttpResult.Unexpected -> println("Unexpected: ${result.failure}")
     is HttpResult.Success -> result.value
         .catch { e -> println("Mid-stream error: $e") }
         .collect { event -> println("Received: ${event.data}") }
 }
 ```
 
-A typed `Failure` or pre-flight `NetworkError` can only be the terminal outcome — once the connection is established, events flow through `Success` and mid-stream transport errors surface as exceptions on the inner flow (handle via `.catch { }`).
+A typed `Failure` or `Unexpected` can only be the terminal outcome — once the connection is established, events flow through `Success` and mid-stream transport errors surface as exceptions on the inner flow (handle via `.catch { }`).
 
 Each `SSEEvent` carries optional `data`, `event`, `id`, `retry`, and `comment` fields.
 
