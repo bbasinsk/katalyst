@@ -36,9 +36,11 @@ import io.ktor.utils.io.*
 import io.ktor.utils.io.core.*
 import io.ktor.utils.io.jvm.javaio.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 
 fun <Path, Input, Error, Output, Auth> RoutingNode.httpEndpointToRoute(
@@ -110,7 +112,13 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
         is AuthResult.Redirect -> return@interceptor call.respondRedirect(authResult.location)
     }
 
-    val input = call.receiveRequest(endpoint.api.input).getOrElse { errors ->
+    val received = try {
+        call.receiveRequest(endpoint.api.input)
+    } catch (e: Exception) {
+        if (e.isClientGone()) return@interceptor call.respondClientClosed(e)
+        throw e
+    }
+    val input = received.getOrElse { errors ->
         errors.onEach { call.application.environment.log.warn(it.message) }
         return@interceptor call.respondJson(UnprocessableEntity, Schema.list(SchemaError.schema), errors)
     }
@@ -137,11 +145,20 @@ private fun <Path, Input, Error, Output, Auth> httpRoutingHandler(
                 call.respondSSE(sseSchema.status, sseSchema.bodySchema, response.events)
             }
         }
-    } catch (e: CancellationException) {
-        call.application.environment.log.info("Request was cancelled")
     } catch (e: Exception) {
-        call.respondInternalServerError("Unhandled exception in endpoint handler", e)
+        if (e.isClientGone()) call.respondClientClosed(e)
+        else call.respondInternalServerError("Unhandled exception in endpoint handler", e)
     }
+}
+
+private fun Exception.isClientGone() = this is CancellationException || isChannelClosedException()
+
+private val ClientClosedRequest = HttpStatusCode(499, "Client Closed Request")
+
+/** The client went away mid-request: nothing reaches it, so the status is for logs and traces, not an error. */
+private suspend fun RoutingCall.respondClientClosed(cause: Exception) {
+    application.environment.log.info("Client closed the request: ${cause.message}")
+    withContext(NonCancellable) { respond(ClientClosedRequest) }
 }
 
 private suspend fun RoutingCall.respondInternalServerError(message: String, cause: Throwable) {
