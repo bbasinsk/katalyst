@@ -2,7 +2,6 @@ package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.ContentType as KatalystContentType
 import io.github.bbasinsk.http.Http
-import io.github.bbasinsk.http.avro.Avro
 import io.github.bbasinsk.http.avro.avro
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
@@ -24,11 +23,17 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.apache.avro.generic.GenericDatumReader
+import org.apache.avro.generic.GenericDatumWriter
+import org.apache.avro.io.DecoderFactory
+import org.apache.avro.io.EncoderFactory
+import java.io.ByteArrayOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import org.apache.avro.Schema as AvroSchema
 
 class KtorAdapterTest {
     val json = Json {
@@ -625,26 +630,39 @@ class KtorAdapterTest {
     }
 
     @Test
-    fun avroBodyIsReadAndWrittenAndAMalformedOneIsInvalidInput() = testApplication {
-        val api = Http.post { Root / "greet" }
+    fun avroBodyIsPlainAvroAndAMalformedOneIsInvalidInput() = testApplication {
+        val api = Http.post { Root / "echo" }
             .input { avro { string() } }
             .output { status(Ok) { avro { string() } } }
+        val received = mutableListOf<String>()
 
         application {
             endpoints {
-                handle(api) { success("hello ${it.input}") }
+                handle(api) { success(it.input.also(received::add)) }
             }
         }
 
-        val response = client.post("/greet") { setBody(Avro.encode(Schema.string(), "Ada")) }
+        val avroString = AvroSchema.create(AvroSchema.Type.STRING)
+        val written = ByteArrayOutputStream().also { out ->
+            val encoder = EncoderFactory.get().binaryEncoder(out, null)
+            GenericDatumWriter<Any>(avroString).write("Ada", encoder)
+            encoder.flush()
+        }.toByteArray()
+        val response = client.post("/echo") { setBody(written) }
 
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("avro/binary", response.contentType().toString())
-        assertContentEquals(Avro.encode(Schema.string(), "hello Ada"), response.bodyAsBytes())
+        val body = response.bodyAsBytes()
+        assertContentEquals(byteArrayOf(0x06, 0x41, 0x64, 0x61), body)
+        val read = GenericDatumReader<Any>(avroString).read(null, DecoderFactory.get().binaryDecoder(body, null))
+        assertEquals("Ada", read.toString())
+        assertEquals(listOf("Ada"), received)
 
-        listOf(byteArrayOf(), byteArrayOf(0, 0)).forEach { malformed ->
-            assertEquals(HttpStatusCode.UnprocessableEntity, client.post("/greet") { setBody(malformed) }.status)
+        val withOldPrefix = byteArrayOf(0, 0, 0, 0, 1) + written
+        listOf(byteArrayOf(), written.copyOf(3), withOldPrefix).forEach { malformed ->
+            assertEquals(HttpStatusCode.UnprocessableEntity, client.post("/echo") { setBody(malformed) }.status)
         }
+        assertEquals(listOf("Ada"), received)
     }
 }
 

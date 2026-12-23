@@ -38,7 +38,7 @@ class RecordConstructorDeserializationTest {
     private val unsupported = Schema.record(Schema.field(Schema.int(), "value") { value }, ::Unsupported)
 
     private fun <A> Schema<A>.deserializeRaw(value: Int): Validation<DeserializationError, A> =
-        deserialize(raw.serialize(1, Raw(value))) { toAvroSchema() }
+        deserialize(raw.serialize(Raw(value)))
 
     @Test
     fun `a constructor require failure is invalid`() {

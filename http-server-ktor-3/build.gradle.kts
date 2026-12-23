@@ -33,6 +33,7 @@ kotlin {
                 implementation(libs.ktor3.server.content.negotiation)
                 implementation(libs.ktor3.serialization.kotlinx.json)
                 implementation(project(":http-avro"))
+                implementation(libs.avro) // for checking bodies against Apache's own reader and writer
             }
         }
     }

@@ -1,8 +1,6 @@
 package io.github.bbasinsk.schema.avro
 
 import io.github.bbasinsk.schema.Schema
-import io.github.bbasinsk.schema.avro.ByteAllocation.ID_SIZE
-import io.github.bbasinsk.schema.avro.ByteAllocation.MAGIC_BYTE
 import io.github.bbasinsk.schema.decodePrimitiveString
 import io.github.bbasinsk.validation.Validation
 import io.github.bbasinsk.validation.Validation.Companion.invalid
@@ -11,15 +9,16 @@ import io.github.bbasinsk.validation.andThen
 import io.github.bbasinsk.validation.mapInvalid
 import io.github.bbasinsk.validation.mapValid
 import io.github.bbasinsk.validation.orElse
-import org.apache.avro.Schema.Type
+import org.apache.avro.AvroRuntimeException
 import org.apache.avro.generic.GenericData
 import org.apache.avro.generic.GenericDatumReader
 import org.apache.avro.generic.GenericRecord
 import org.apache.avro.io.DecoderFactory
 import org.apache.avro.util.Utf8
+import java.io.EOFException
 import java.nio.ByteBuffer
 import kotlin.reflect.typeOf
-
+import org.apache.avro.Schema as AvroSchema
 
 sealed interface DeserializationError {
     data class InvalidField(val reason: String) : DeserializationError
@@ -40,55 +39,32 @@ sealed interface DeserializationError {
         }
 }
 
+/** Reads the plain Avro binary that [BinarySerialization] writes. */
 object BinaryDeserialization {
     private val decoderFactory: DecoderFactory = DecoderFactory.get()
 
-    fun <A> Schema<A>.deserializeIgnoringSchemaId(payload: ByteArray?): Validation<DeserializationError, A> =
-        deserialize(payload) { toAvroSchema() }
-
+    /** Reads [bytes] written with [writerSchema]. Bytes left over after the value make it invalid. */
     fun <A> Schema<A>.deserialize(
-        payload: ByteArray?,
-        getSchema: (Int) -> org.apache.avro.Schema
+        bytes: ByteArray,
+        writerSchema: AvroSchema = toAvroSchema()
     ): Validation<DeserializationError, A> {
-        if (payload == null) return decode(null)
-
-        if (payload.size < 1 + ID_SIZE) {
-            return invalid(DeserializationError.InvalidField("Expected a magic byte and a schema id, found ${payload.size} bytes"))
-        }
-
-        val buffer = ByteBuffer.wrap(payload)
-
-        if (buffer.get() != MAGIC_BYTE) {
-            return invalid(DeserializationError.InvalidField("Unknown magic byte!"))
-        }
-
-        val id = buffer.int
-        val writerSchema = getSchema(id)
-
-        val length = buffer.remaining()
-
-        return if (writerSchema.type == Type.BYTES) {
-            decode(ByteBuffer.wrap(ByteArray(length).also { buffer.get(it, 0, length) }))
-        } else {
-            val start = buffer.position() + buffer.arrayOffset()
-            val decoder = decoderFactory.binaryDecoder(buffer.array(), start, length, null)
-
-            Validation
-                .runCatching { GenericDatumReader<Any>(writerSchema, toAvroSchema()).read(null, decoder) }
-                .mapInvalid { e ->
-                    DeserializationError.InvalidField(
-                        e.message ?: "Unable to decode bytes: ${e.stackTraceToString()}"
-                    )
-                }
-                .andThen { decode(it) }
-        }
+        val decoder = decoderFactory.binaryDecoder(bytes, null)
+        return Validation
+            .runCatching {
+                GenericDatumReader<Any?>(writerSchema, toAvroSchema()).read(null, decoder)
+                    .also { if (!decoder.isEnd) throw AvroRuntimeException("Unexpected bytes after the value") }
+            }
+            .mapInvalid { e ->
+                DeserializationError.InvalidField(if (e is EOFException) "Avro data ended before the value did" else e.message ?: e.toString())
+            }
+            .andThen { decode(it) }
     }
 
     /*
     * Input is GenericData.Record, GenericData.Array, GenericData.EnumSymbol, Map, ByteBuffer, primitive (String, Int, etc), or null
     */
     @Suppress("UNCHECKED_CAST") // Due to type erasure
-    private fun <A> Schema<A>.decode(input: Any?): Validation<DeserializationError, A> =
+    internal fun <A> Schema<A>.decode(input: Any?): Validation<DeserializationError, A> =
         when (this) {
             is Schema.Empty ->
                 valid(null as A)

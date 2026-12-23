@@ -124,6 +124,8 @@ val savePerson = Http.post { Root / "person" }
     .output { status(Ok) { avro { personSchema } } }
 ```
 
+The body is plain Avro binary, so any Avro tool that has the schema can read it. It carries no schema id: that belongs to Kafka messages, which `RegistryMessage` in `schema-avro` reads and writes. A null optional value is one zero byte. An empty body is not a null, and bytes after the value make a request invalid (422).
+
 It works with `http-server-ktor-3` and, on the JVM, `http-client-ktor-3`. `http-server-ktor-2` does not support it. To add another format the same way, extend `ContentType.Encoded`.
 
 ### Multipart
