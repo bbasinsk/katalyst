@@ -22,7 +22,7 @@ Katalyst focuses on:
 
 - **schema-json**: JSON serialization/deserialization
 - **schema-json-kotlinx**: Integration with kotlinx.serialization for JSON
-- **schema-avro**: Apache Avro binary format support
+- **schema-avro**: Plain Apache Avro binary (`serialize`), and Kafka messages in Confluent's Schema Registry format (`serializeMessage`)
 - **schema-hocon**: HOCON configuration format support
 - **schema-kotlinx-datetime**: Date/time type support for kotlinx.datetime
 - **schema-json-schema**: JSONSchema generation from schemas
@@ -30,7 +30,7 @@ Katalyst focuses on:
 ### HTTP Modules
 
 - **http**: Core HTTP abstractions
-- **http-avro**: Avro request and response bodies
+- **http-avro**: Plain Avro request and response bodies
 - **http-server-ktor-2**: Ktor 2.x server integration
 - **http-server-ktor-3**: Ktor 3.x server integration
 - **http-client-ktor-3**: Type-safe HTTP client for Ktor 3.x

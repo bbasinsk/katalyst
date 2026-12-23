@@ -2,9 +2,7 @@ package io.github.bbasinsk.schema.avro
 
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserialize
-import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserializeIgnoringSchemaId
 import io.github.bbasinsk.schema.avro.BinarySerialization.serialize
-import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.java.uuid
 import io.github.bbasinsk.schema.optional
 import io.github.bbasinsk.validation.Validation
@@ -91,11 +89,7 @@ class BinarySerdeTest {
     @Test
     fun `record simple`() {
         val value = RecordSmall(1L, "a")
-        val id = 1
-        val bytes = Schema.recordSmall().serialize(id, value)
-        print(String(bytes!!))
-        val thing = Schema.recordSmall().deserializeIgnoringSchemaId(bytes)
-        assertValid(value, thing)
+        assertValid(value, Schema.recordSmall().serializeAndDeserialize(value))
     }
 
     @Test
@@ -123,23 +117,24 @@ class BinarySerdeTest {
     }
 
     @Test
-    fun `missing value takes the default`() {
-        assertValid(42, Schema.int().default(42).deserializeIgnoringSchemaId(null))
-    }
-
-    @Test
-    fun `missing optional value is null`() {
-        assertValid(null, Schema.string().optional().deserializeIgnoringSchemaId(null))
+    fun `bytes that end early or run on are invalid`() {
+        val ada = Schema.string().serialize("Ada")
+        assertInvalid("Avro data ended before the value did", Schema.string().deserialize(byteArrayOf()))
+        assertInvalid("Avro data ended before the value did", Schema.string().deserialize(ada.dropLast(1).toByteArray()))
+        assertInvalid("Unexpected bytes after the value", Schema.string().deserialize(ada + 0))
     }
 
     private fun <A> Schema<A>.serializeAndDeserialize(
         value: A,
-        readerSchema: Schema<A> = this,
-        id: Int = 1
+        readerSchema: Schema<A> = this
     ): Validation<DeserializationError, A> =
-        readerSchema.deserialize(serialize(id, value)) { toAvroSchema() }
+        readerSchema.deserialize(serialize(value), toAvroSchema())
 
     private fun <A> assertValid(expected: A, validation: Validation<*, A>) {
         assertEquals(expected, assertIs<Validation.Valid<A>>(validation).value)
+    }
+
+    private fun assertInvalid(reason: String, validation: Validation<DeserializationError, *>) {
+        assertEquals(Validation.invalid(DeserializationError.InvalidField(reason)), validation)
     }
 }

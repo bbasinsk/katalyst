@@ -2,7 +2,6 @@ package io.github.bbasinsk.schema.avro
 
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserialize
-import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserializeIgnoringSchemaId
 import io.github.bbasinsk.schema.avro.BinarySerialization.serialize
 import io.github.bbasinsk.schema.default
 import io.github.bbasinsk.schema.optional
@@ -17,7 +16,6 @@ import org.apache.avro.generic.GenericDatumWriter
 import org.apache.avro.io.EncoderFactory
 import org.junit.Test
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -37,14 +35,14 @@ class AvroDefaultTest {
     @Test
     fun `reader with a default fills in data written before the field existed`() {
         val schema = withField(Schema.int().default(42))
-        assertValid(Versioned(1, 42), schema.deserialize(writtenWithoutField()) { withoutField })
+        assertValid(Versioned(1, 42), schema.deserialize(writtenWithoutField(), withoutField))
     }
 
     @Test
     fun `union default on the first case is stated and read back as that case`() {
         val schema = withField(Schema.list(Schema.person()).default(listOf(Customer(7, null))))
         assertEquals(json("""[{"id":7,"email":null}]"""), schema.fieldDefault())
-        assertValid(Versioned(1, listOf(Customer(7, null))), schema.deserialize(writtenWithoutField()) { withoutField })
+        assertValid(Versioned(1, listOf(Customer(7, null))), schema.deserialize(writtenWithoutField(), withoutField))
     }
 
     @Test
@@ -90,11 +88,11 @@ class AvroDefaultTest {
         assertEquals(json("null"), withField(Schema.string().optional()).fieldDefault())
     }
 
-    // The writer schema equals the reader's, as for deserializeIgnoringSchemaId, so this reads with the types the
+    // The writer schema equals the reader's, so this reads with the types the
     // previous release wrote, which `stating a default changes no field type` pins.
     private fun <A> assertRoundTrip(schema: Schema<A>, value: A) {
         val versioned = withField(schema)
-        assertValid(Versioned(1, value), versioned.deserializeIgnoringSchemaId(versioned.serialize(1, Versioned(1, value))))
+        assertValid(Versioned(1, value), versioned.deserialize(versioned.serialize(Versioned(1, value))))
     }
 
     private val withoutField: org.apache.avro.Schema =
@@ -111,8 +109,6 @@ class AvroDefaultTest {
 
     private fun writtenWithoutField(): ByteArray =
         ByteArrayOutputStream().use { out ->
-            out.write(ByteAllocation.MAGIC_BYTE.toInt())
-            out.write(ByteBuffer.allocate(ByteAllocation.ID_SIZE).putInt(1).array())
             val encoder = EncoderFactory.get().binaryEncoder(out, null)
             GenericDatumWriter<Any>(withoutField).write(GenericData.Record(withoutField).apply { put("id", 1) }, encoder)
             encoder.flush()

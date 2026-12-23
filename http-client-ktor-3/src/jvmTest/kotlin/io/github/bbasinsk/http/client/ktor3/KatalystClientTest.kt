@@ -100,7 +100,10 @@ class KatalystClientTest {
 
         application {
             endpoints {
-                handle(api) { request -> success(request.input) }
+                handle(api) { request ->
+                    assertEquals("avro/binary", request.context.request.headers[HttpHeaders.ContentType])
+                    success(request.input)
+                }
             }
         }
 
@@ -111,6 +114,25 @@ class KatalystClientTest {
 
             assertIs<HttpResult.Success<User?>>(result)
             assertEquals(input, result.value)
+        }
+    }
+
+    @Test
+    fun `an Avro byte array comes back unchanged`() = testApplication {
+        val api = Http.post { Root / "bytes" }
+            .input { avro { byteArray() } }
+            .output { status(Ok) { avro { byteArray() } } }
+
+        application {
+            endpoints {
+                handle(api) { request -> success(request.input) }
+            }
+        }
+
+        listOf(byteArrayOf(0, 1, 2), byteArrayOf()).forEach { input ->
+            val result = KatalystClient(client).call(api, input)
+
+            assertContentEquals(input, assertIs<HttpResult.Success<ByteArray>>(result).value)
         }
     }
 

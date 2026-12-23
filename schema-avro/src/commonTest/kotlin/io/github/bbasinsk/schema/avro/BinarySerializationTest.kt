@@ -2,115 +2,98 @@ package io.github.bbasinsk.schema.avro
 
 import io.github.bbasinsk.schema.Schema
 import io.github.bbasinsk.schema.avro.BinarySerialization.serialize
-import io.github.bbasinsk.schema.avro.ByteAllocation.ID_SIZE
-import io.github.bbasinsk.schema.avro.ByteAllocation.MAGIC_BYTE
 import io.github.bbasinsk.schema.optional
 import org.apache.avro.io.EncoderFactory
 import org.junit.Test
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import kotlin.test.assertContentEquals
-import kotlin.test.assertNull
 
 class BinarySerializationTest {
     // https://avro.apache.org/docs/1.10.2/spec.pdf
 
     @Test
-    fun `empty as null`() {
-        assertNull(Schema.empty().serialize(1, null))
+    fun `empty is no bytes`() {
+        assertContentEquals(byteArrayOf(), Schema.empty().serialize(null))
     }
 
     @Test
-    fun `optional empty`() {
-        assertNull(Schema.string().optional().serialize(1, null))
+    fun `null is encoded as the position of null in the union`() {
+        assertContentEquals(byteArrayOf(0), Schema.string().optional().serialize(null))
     }
 
     @Test
     fun `boolean is encoded as 0 or 1`() {
-        val id = 1
-        assertContentEquals(prefixBytes(id) + byteArrayOf(0), Schema.boolean().serialize(id, false))
-        assertContentEquals(prefixBytes(id) + byteArrayOf(1), Schema.boolean().serialize(id, true))
+        assertContentEquals(byteArrayOf(0), Schema.boolean().serialize(false))
+        assertContentEquals(byteArrayOf(1), Schema.boolean().serialize(true))
     }
 
     @Test
-    fun `bytes are encoded directly`() {
-        val id = 1
+    fun `bytes are encoded as length followed by the bytes`() {
         val bytes = "hello world".toByteArray()
-        assertContentEquals(prefixBytes(id) + bytes, Schema.byteArray().serialize(id, bytes))
+        assertContentEquals(bytes.size.toLong().toVariableLengthBytes() + bytes, Schema.byteArray().serialize(bytes))
     }
 
     @Test
     fun `int and long are encoded using variable length zigzag`() {
-        val id = 1
-
         val int = 123
         val long = 321L
 
-        assertContentEquals(prefixBytes(id) + int.toLong().toVariableLengthBytes(), Schema.int().serialize(id, int))
-        assertContentEquals(prefixBytes(id) + long.toVariableLengthBytes(), Schema.long().serialize(id, long))
+        assertContentEquals(int.toLong().toVariableLengthBytes(), Schema.int().serialize(int))
+        assertContentEquals(long.toVariableLengthBytes(), Schema.long().serialize(long))
     }
 
     @Test
     fun `string is encoded as length followed by utf encoded character data`() {
-        val id = 1
         val str = "hello world"
         val bytes = str.toByteArray(Charsets.UTF_8)
         val size = bytes.size.toLong().toVariableLengthBytes()
-        assertContentEquals(prefixBytes(id) + size + bytes, Schema.string().serialize(id, str))
+        assertContentEquals(size + bytes, Schema.string().serialize(str))
     }
 
     @Test
     fun `record is encoded in the order of the fields`() {
-        val id = 1
         val record = RecordSmall(123L, "Hello")
         val bytes = record.a.toVariableLengthBytes() + record.b.toEncodedUtf8Bytes()
-        assertContentEquals(prefixBytes(id) + bytes, Schema.recordSmall().serialize(id, record))
+        assertContentEquals(bytes, Schema.recordSmall().serialize(record))
     }
 
     @Test
     fun `enum is encoded using the ordinal location`() {
-        val id = 1
         val value = Role.DEVELOPER
         val bytes = value.ordinal.toLong().toVariableLengthBytes()
-        assertContentEquals(prefixBytes(id) + bytes, Schema.enumeration<Role>().serialize(id, value))
+        assertContentEquals(bytes, Schema.enumeration<Role>().serialize(value))
     }
 
     @Test
     fun `unions are encoded using the ordinal position of the case`() {
-        val id = 1
         val schema = Schema.unionSimple()
         val first = UnionSimple.First(123L)
         val second = UnionSimple.Second("Hello")
 
         val expectedFirst = 0L.toVariableLengthBytes() + first.data.toVariableLengthBytes()
         val expectedSecond = 1L.toVariableLengthBytes() + second.data.toEncodedUtf8Bytes()
-        assertContentEquals(prefixBytes(id) + expectedFirst, schema.serialize(id, first))
-        assertContentEquals(prefixBytes(id) + expectedSecond, schema.serialize(id, second))
+        assertContentEquals(expectedFirst, schema.serialize(first))
+        assertContentEquals(expectedSecond, schema.serialize(second))
     }
 
     @Test
     fun `arrays are encoded using size + contents + 0 ending`() {
-        val id = 1
         val schema = Schema.list(Schema.long())
         val array = listOf(1L, 2L, 3L)
         val size = array.size.toLong().toVariableLengthBytes()
         val content = array.flatMap { it.toVariableLengthBytes().toList() }.toByteArray()
-        assertContentEquals(prefixBytes(id) + size + content + byteArrayOf(0), schema.serialize(id, array))
+        assertContentEquals(size + content + byteArrayOf(0), schema.serialize(array))
     }
 
     @Test
     fun `string map is encoded using size + contents + 0 ending`() {
-        val id = 1234
         val schema = Schema.stringMap(Schema.long())
         val value = mapOf("a" to 1L, "b" to 2L)
         val size = value.size.toLong().toVariableLengthBytes()
         val bytes = value.flatMap { (k, v) -> (k.toEncodedUtf8Bytes() + v.toVariableLengthBytes()).toList() }
             .toByteArray()
-        assertContentEquals(prefixBytes(id) + size + bytes + byteArrayOf(0), schema.serialize(id, value))
+        assertContentEquals(size + bytes + byteArrayOf(0), schema.serialize(value))
     }
-
-    private fun prefixBytes(id: Int): ByteArray =
-        byteArrayOf(MAGIC_BYTE) + ByteBuffer.allocate(ID_SIZE).putInt(id).array()
 
     private fun Long.toVariableLengthBytes(): ByteArray =
         ByteArrayOutputStream().use { out ->
