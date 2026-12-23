@@ -25,6 +25,7 @@ include(":schema-json-schema")
 include(":schema-kotlinx-datetime")
 
 include(":http")
+include(":http-avro")
 include(":http-server-ktor-2")
 include(":http-server-ktor-3")
 include(":http-client-ktor-3")

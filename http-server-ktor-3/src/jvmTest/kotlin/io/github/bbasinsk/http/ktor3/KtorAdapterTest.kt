@@ -2,6 +2,8 @@ package io.github.bbasinsk.http.ktor3
 
 import io.github.bbasinsk.http.ContentType as KatalystContentType
 import io.github.bbasinsk.http.Http
+import io.github.bbasinsk.http.avro.Avro
+import io.github.bbasinsk.http.avro.avro
 import io.github.bbasinsk.http.header
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
@@ -24,6 +26,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
@@ -619,6 +622,29 @@ class KtorAdapterTest {
         )
         // The body is written verbatim — not base64-encoded through Schema.Bytes' JSON codec.
         assertEquals(rawJson, response.bodyAsText())
+    }
+
+    @Test
+    fun avroBodyIsReadAndWrittenAndAMalformedOneIsInvalidInput() = testApplication {
+        val api = Http.post { Root / "greet" }
+            .input { avro { string() } }
+            .output { status(Ok) { avro { string() } } }
+
+        application {
+            endpoints {
+                handle(api) { success("hello ${it.input}") }
+            }
+        }
+
+        val response = client.post("/greet") { setBody(Avro.encode(Schema.string(), "Ada")) }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("avro/binary", response.contentType().toString())
+        assertContentEquals(Avro.encode(Schema.string(), "hello Ada"), response.bodyAsBytes())
+
+        listOf(byteArrayOf(), byteArrayOf(0, 0)).forEach { malformed ->
+            assertEquals(HttpStatusCode.UnprocessableEntity, client.post("/greet") { setBody(malformed) }.status)
+        }
     }
 }
 

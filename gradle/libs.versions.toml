@@ -1,5 +1,6 @@
 [versions]
 agp = "9.0.0"
+jackson = "2.22.4"
 # KLIB consumers include mobile's Datadog-aligned Kotlin 2.2 build, so publish with its compiler.
 kotlin = "2.2.21"
 ktor2="2.3.13"
@@ -9,7 +10,9 @@ kotlinx-serialization = "1.7.3"
 vanniktech-maven-publish = "0.36.0"
 
 [libraries]
-avro = { module = "org.apache.avro:avro", version = "1.11.1" }
+avro = { module = "org.apache.avro:avro", version = "1.12.2" }
+jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 hocon = { module = "com.typesafe:config", version = "1.4.3" }
 
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -30,7 +33,6 @@ ktor3-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor3"
 ktor3-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor3" }
 ktor3-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor3" }
 ktor3-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation", version.ref = "ktor3" }
-ktor3-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor3" }
 ktor3-server-compression = { module = "io.ktor:ktor-server-compression", version.ref = "ktor3" }
 ktor3-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor3" }
 ktor3-server-call-logging = { module = "io.ktor:ktor-server-call-logging", version.ref = "ktor3" }

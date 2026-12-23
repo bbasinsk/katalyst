@@ -18,8 +18,6 @@ import io.github.bbasinsk.http.ResponseSchema
 import io.github.bbasinsk.http.ResponseStatus
 import io.github.bbasinsk.http.SSEEvent
 import io.github.bbasinsk.schema.*
-import io.github.bbasinsk.schema.avro.BinaryDeserialization.deserializeIgnoringSchemaId
-import io.github.bbasinsk.schema.avro.BinarySerialization.serialize
 import io.github.bbasinsk.schema.json.InvalidJson
 import io.github.bbasinsk.schema.json.decodeFromJsonBytes
 import io.github.bbasinsk.schema.json.decodeFromJsonString
@@ -208,38 +206,31 @@ private fun HttpMethod.toKtorMethod(): io.ktor.http.HttpMethod =
 
 @Suppress("UNCHECKED_CAST")
 private suspend fun <A> RoutingCall.receiveRequest(request: BodySchema<A>): Validation<SchemaError, A> =
-    when (request) {
-        is BodySchema.WithMetadata -> receiveRequest(request.schema)
-        is BodySchema.Single -> if (request.schema() is Schema.Empty) {
-            Validation.valid(null) as Validation<SchemaError, A>
-        } else when (request.contentType) {
-            is ContentType.Image -> Validation.valid(receiveBody()) as Validation<SchemaError, A>
-            ContentType.Avro -> receiveAvro(request.schema())
-            ContentType.Json -> receiveJson(request.schema()).mapInvalid { SchemaError(it.reason()) }
-            ContentType.MultipartFormData -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
-                SchemaError("MultipartFormData must be Schema.Record, found ${request.schema()::class.simpleName}")
-            }.andThen {
-                receiveMultipart(it)
-            }
-
-            ContentType.FormUrlEncoded -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
-                SchemaError("FormUrlEncoded must be Schema.Record, found ${request.schema()::class.simpleName}")
-            }.andThen {
-                receiveFormUrlEncoded(it)
-            }
-
-            ContentType.Plain -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
-                SchemaError(it.message ?: "Error decoding")
-            }
-
-            ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
-                SchemaError(it.message ?: "Error decoding")
-            }
-
-            ContentType.EventStream -> Validation.invalid(
-                SchemaError("EventStream cannot be used as request content type")
-            )
+    if (request.schema() is Schema.Empty) {
+        Validation.valid(null) as Validation<SchemaError, A>
+    } else when (val contentType = request.contentType()) {
+        is ContentType.Image -> Validation.valid(receiveBody()) as Validation<SchemaError, A>
+        is ContentType.Encoded -> contentType.decode(request.schema(), receiveBody()).mapInvalid(::SchemaError)
+        ContentType.Json -> receiveJson(request.schema()).mapInvalid { SchemaError(it.reason()) }
+        ContentType.MultipartFormData -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
+            SchemaError("MultipartFormData must be Schema.Record, found ${request.schema()::class.simpleName}")
+        }.andThen {
+            receiveMultipart(it)
         }
+
+        ContentType.FormUrlEncoded -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
+            SchemaError("FormUrlEncoded must be Schema.Record, found ${request.schema()::class.simpleName}")
+        }.andThen {
+            receiveFormUrlEncoded(it)
+        }
+
+        ContentType.Plain, ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveBodyText())) {
+            SchemaError(it.message ?: "Error decoding")
+        }
+
+        ContentType.EventStream -> Validation.invalid(
+            SchemaError("EventStream cannot be used as request content type")
+        )
     }
 
 private suspend fun RoutingCall.receiveBody(): ByteArray {
@@ -254,9 +245,6 @@ private fun RoutingCall.wasDecoded() =
 
 private suspend fun RoutingCall.receiveBodyText(): String =
     String(receiveBody(), charset = request.contentCharset() ?: Charsets.UTF_8)
-
-private suspend fun <A> RoutingCall.receiveAvro(schema: Schema<A>): Validation<SchemaError, A> =
-    schema.deserializeIgnoringSchemaId(receiveBody()).mapInvalid { SchemaError(it.reason()) }
 
 private suspend fun <A> RoutingCall.receiveJson(schema: Schema<A>): Validation<InvalidJson, A> =
     schema.decodeFromJsonBytes(receiveBody())
@@ -372,27 +360,23 @@ private fun PartData?.isNullOrEmpty(): Boolean =
     }
 
 private suspend fun <A> RoutingCall.respondSchema(status: HttpStatusCode, schema: BodySchema<A>, value: A) {
-    when (schema) {
-        is BodySchema.WithMetadata -> respondSchema(status, schema.schema, value)
-        is BodySchema.Single -> when (schema.contentType) {
-            is ContentType.Image -> respondBytes(contentType = schema.contentType.toKtorContentType(), status = status, bytes = value as ByteArray)
-            ContentType.Json ->
-                if (schema.schema is Schema.Bytes) {
-                    // bytes(ContentType.Json) is modeled as Single(Schema.Bytes, Json), so
-                    // A is always ByteArray here — the handler hands back pre-serialized JSON
-                    // that should be written verbatim instead of re-encoded through the schema.
-                    @Suppress("UNCHECKED_CAST")
-                    respondBytes(value as ByteArray, io.ktor.http.ContentType.Application.Json, status)
-                } else {
-                    respondJson(status, schema.schema(), value)
-                }
-            ContentType.Avro -> respondAvro(status, schema.schema(), value)
-            ContentType.Plain -> respondText(schema.schema.encodePrimitiveString(value).getOrThrow(), schema.contentType.toKtorContentType(), status)
-            ContentType.Html -> respondText(schema.schema.encodePrimitiveString(value).getOrThrow(), schema.contentType.toKtorContentType(), status)
-            ContentType.MultipartFormData -> error("MultipartFormData is not supported as response type")
-            ContentType.FormUrlEncoded -> error("FormUrlEncoded is not supported as response type")
-            ContentType.EventStream -> error("EventStream responses should use Response.StreamingSuccess/StreamingError")
-        }
+    when (val contentType = schema.contentType()) {
+        is ContentType.Image -> respondBytes(contentType = contentType.toKtorContentType(), status = status, bytes = value as ByteArray)
+        ContentType.Json ->
+            if (schema.schema() is Schema.Bytes) {
+                // bytes(ContentType.Json) is modeled as Single(Schema.Bytes, Json), so
+                // A is always ByteArray here — the handler hands back pre-serialized JSON
+                // that should be written verbatim instead of re-encoded through the schema.
+                @Suppress("UNCHECKED_CAST")
+                respondBytes(value as ByteArray, io.ktor.http.ContentType.Application.Json, status)
+            } else {
+                respondJson(status, schema.schema(), value)
+            }
+        is ContentType.Encoded -> respondBytes(contentType.encode(schema.schema(), value), contentType.toKtorContentType(), status)
+        ContentType.Plain, ContentType.Html -> respondText(schema.schema().encodePrimitiveString(value).getOrThrow(), contentType.toKtorContentType(), status)
+        ContentType.MultipartFormData -> error("MultipartFormData is not supported as response type")
+        ContentType.FormUrlEncoded -> error("FormUrlEncoded is not supported as response type")
+        ContentType.EventStream -> error("EventStream responses should use Response.StreamingSuccess/StreamingError")
     }
 }
 
@@ -402,12 +386,6 @@ private fun ContentType.toKtorContentType(): io.ktor.http.ContentType =
 private suspend fun <A> RoutingCall.respondJson(status: HttpStatusCode, schema: Schema<A>, value: A) {
     respondBytes(schema.encodeToJsonBytes(value), io.ktor.http.ContentType.Application.Json, status)
 }
-
-private suspend fun <A> RoutingCall.respondAvro(status: HttpStatusCode, schema: Schema<A>, value: A) =
-    when (val bytes = schema.serialize(1, value)) {
-        null -> respond(status)
-        else -> respondBytes(bytes, io.ktor.http.ContentType.Application.OctetStream, status)
-    }
 
 data class SchemaError(
     val message: String
@@ -489,18 +467,14 @@ private suspend fun <A> ByteWriteChannel.writeSSEEvent(bodySchema: BodySchema<A>
  */
 @Suppress("UNCHECKED_CAST")
 private fun <A> serializeEventData(bodySchema: BodySchema<A>, data: A): String {
-    return when (bodySchema) {
-        is BodySchema.WithMetadata -> serializeEventData(bodySchema.schema, data)
-        is BodySchema.Single -> when (bodySchema.contentType) {
-            ContentType.Json -> bodySchema.schema().encodeToJsonString(data)
-            ContentType.Plain -> bodySchema.schema().encodePrimitiveString(data).getOrThrow()
-            ContentType.Html -> bodySchema.schema().encodePrimitiveString(data).getOrThrow()
-            ContentType.Avro -> error("Avro serialization is not supported for SSE")
-            is ContentType.Image -> error("Image content type is not supported for SSE")
-            ContentType.MultipartFormData -> error("MultipartFormData is not supported for SSE")
-            ContentType.FormUrlEncoded -> error("FormUrlEncoded is not supported for SSE")
-            ContentType.EventStream -> error("EventStream content type should not be used for event data serialization")
-        }
+    return when (val contentType = bodySchema.contentType()) {
+        ContentType.Json -> bodySchema.schema().encodeToJsonString(data)
+        ContentType.Plain, ContentType.Html -> bodySchema.schema().encodePrimitiveString(data).getOrThrow()
+        is ContentType.Encoded -> error("${contentType.mimeType} is not supported for SSE")
+        is ContentType.Image -> error("Image content type is not supported for SSE")
+        ContentType.MultipartFormData -> error("MultipartFormData is not supported for SSE")
+        ContentType.FormUrlEncoded -> error("FormUrlEncoded is not supported for SSE")
+        ContentType.EventStream -> error("EventStream content type should not be used for event data serialization")
     }
 }
 

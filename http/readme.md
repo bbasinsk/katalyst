@@ -106,11 +106,25 @@ val updatePerson = Http.put { Root / "person" / param("id") { uuid() } }
 | JSON | `json { schema }` | `application/json` |
 | Plain text | `plain { schema }` | `text/plain` |
 | HTML | `html()` | `text/html` |
-| Avro | `avro { schema }` | `application/avro` |
+| Avro (needs `http-avro`) | `avro { schema }` | `avro/binary` |
 | Raw bytes | `bytes(contentType)` | caller-supplied |
 | Multipart | `multipart { recordSchema }` | `multipart/form-data` |
 | URL-encoded form | `formUrlEncoded { recordSchema }` | `application/x-www-form-urlencoded` |
 | Empty | `empty()` | — |
+
+### Avro
+
+`avro` comes from its own module, so that a JSON-only project does not get Apache Avro and Jackson. Add `io.github.bbasinsk:http-avro` and import it:
+
+```kotlin
+import io.github.bbasinsk.http.avro.avro
+
+val savePerson = Http.post { Root / "person" }
+    .input { avro { personSchema } }
+    .output { status(Ok) { avro { personSchema } } }
+```
+
+It works with `http-server-ktor-3` and, on the JVM, `http-client-ktor-3`. `http-server-ktor-2` does not support it. To add another format the same way, extend `ContentType.Encoded`.
 
 ### Multipart
 
@@ -158,7 +172,7 @@ val uploadImage = Http.post { Root / "image" }
     .output { status(Ok) { empty() } }
 ```
 
-Available content types are defined in `ContentType` — `Json`, `Plain`, `Html`, `Avro`, `MultipartFormData`, `FormUrlEncoded`, `EventStream`, and the `ContentType.Image` family (`Jpeg`, `Png`, `Gif`, `Webp`).
+Available content types are defined in `ContentType` — `Json`, `Plain`, `Html`, `MultipartFormData`, `FormUrlEncoded`, `EventStream`, and the `ContentType.Image` family (`Jpeg`, `Png`, `Gif`, `Webp`).
 
 ## Handler Responses
 

@@ -7,6 +7,7 @@ import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.HttpResult
 import io.github.bbasinsk.http.SSEEvent
 import io.github.bbasinsk.http.auth
+import io.github.bbasinsk.http.avro.avro
 import io.github.bbasinsk.http.ktor3.endpoints
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
@@ -89,6 +90,28 @@ class KatalystClientTest {
 
         assertIs<HttpResult.Success<User>>(result)
         assertEquals(input, result.value)
+    }
+
+    @Test
+    fun `POST with Avro body returns success`() = testApplication {
+        val api = Http.post { Root / "users" }
+            .input { avro { userSchema.optional() } }
+            .output { status(Created) { avro { userSchema.optional() } } }
+
+        application {
+            endpoints {
+                handle(api) { request -> success(request.input) }
+            }
+        }
+
+        val katalystClient = KatalystClient(client)
+
+        listOf(User("Alice", 30), null).forEach { input ->
+            val result = katalystClient.call(api, input)
+
+            assertIs<HttpResult.Success<User?>>(result)
+            assertEquals(input, result.value)
+        }
     }
 
     @Test
