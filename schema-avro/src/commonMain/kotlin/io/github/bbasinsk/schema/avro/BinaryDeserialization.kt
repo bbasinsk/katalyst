@@ -52,6 +52,10 @@ object BinaryDeserialization {
     ): Validation<DeserializationError, A> {
         if (payload == null) return decode(null)
 
+        if (payload.size < 1 + ID_SIZE) {
+            return invalid(DeserializationError.InvalidField("Expected a magic byte and a schema id, found ${payload.size} bytes"))
+        }
+
         val buffer = ByteBuffer.wrap(payload)
 
         if (buffer.get() != MAGIC_BYTE) {
@@ -61,7 +65,7 @@ object BinaryDeserialization {
         val id = buffer.int
         val writerSchema = getSchema(id)
 
-        val length = buffer.limit() - 1 - ID_SIZE
+        val length = buffer.remaining()
 
         return if (writerSchema.type == Type.BYTES) {
             decode(ByteBuffer.wrap(ByteArray(length).also { buffer.get(it, 0, length) }))
@@ -126,7 +130,7 @@ object BinaryDeserialization {
                 }
 
             is Schema.Primitive ->
-                Validation.fromResult(this.decodePrimitiveString(input.toString())) {
+                Validation.fromResult(this.decodePrimitiveString(input?.toString())) {
                     DeserializationError.InvalidField("Unable to parse $input as ${this.name}")
                 }
 

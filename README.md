@@ -30,6 +30,7 @@ Katalyst focuses on:
 ### HTTP Modules
 
 - **http**: Core HTTP abstractions
+- **http-avro**: Avro request and response bodies
 - **http-server-ktor-2**: Ktor 2.x server integration
 - **http-server-ktor-3**: Ktor 3.x server integration
 - **http-client-ktor-3**: Type-safe HTTP client for Ktor 3.x
@@ -51,7 +52,16 @@ implementation("io.github.bbasinsk:validation:{{version}}")
 // For HTTP services with Ktor 3
 implementation("io.github.bbasinsk:http:{{version}}")
 implementation("io.github.bbasinsk:http-server-ktor-3:{{version}}")
+
+// Your choice of server engine and logger. Katalyst brings neither.
+implementation("io.ktor:ktor-server-cio:{{ktorVersion}}")
+implementation("ch.qos.logback:logback-classic:{{logbackVersion}}")
+
+// Only for Avro request and response bodies
+implementation("io.github.bbasinsk:http-avro:{{version}}")
 ```
+
+Add any Ktor plugin you install, such as call logging or content negotiation, as your own dependency too.
 
 ### Build Requirements
 

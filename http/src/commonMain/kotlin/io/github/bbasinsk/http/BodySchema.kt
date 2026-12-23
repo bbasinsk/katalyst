@@ -70,11 +70,8 @@ sealed interface BodySchema<A> {
 
         fun html(): BodySchema<String> = Single(Schema.string(), ContentType.Html)
 
-        // TODO: move out of http module into http-json, http-avro, etc.
+        // TODO: move out of http module into http-json, etc.
         fun <A> json(schema: Schema.Companion.() -> Schema<A>): BodySchema<A> =
             Single(Schema.Companion.schema(), ContentType.Json)
-
-        fun <A> avro(schema: Schema.Companion.() -> Schema<A>): BodySchema<A> =
-            Single(Schema.Companion.schema(), ContentType.Avro)
     }
 }

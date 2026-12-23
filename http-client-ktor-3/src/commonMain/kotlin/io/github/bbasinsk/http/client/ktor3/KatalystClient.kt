@@ -350,42 +350,39 @@ private fun HttpRequestBuilder.applyAuth(schema: AuthSchema<*>, credential: Auth
 @Suppress("UNCHECKED_CAST")
 private fun <I> HttpRequestBuilder.applyBody(bodySchema: BodySchema<I>, value: I) {
     if (bodySchema.schema() is Schema.Empty) return
-    when (bodySchema) {
-        is BodySchema.WithMetadata -> applyBody(bodySchema.schema, value)
-        is BodySchema.Single -> when (bodySchema.contentType) {
-            ContentType.Json -> {
-                header("Content-Type", "application/json")
-                setBody(bodySchema.schema.encodeToJsonBytes(value))
-            }
+    when (val contentType = bodySchema.contentType()) {
+        ContentType.Json -> {
+            header("Content-Type", "application/json")
+            setBody(bodySchema.schema().encodeToJsonBytes(value))
+        }
 
-            ContentType.Plain, ContentType.Html -> {
-                header("Content-Type", bodySchema.contentType.mimeType)
-                setBody(bodySchema.schema.encodePrimitiveString(value).getOrThrow())
-            }
+        ContentType.Plain, ContentType.Html -> {
+            header("Content-Type", contentType.mimeType)
+            setBody(bodySchema.schema().encodePrimitiveString(value).getOrThrow())
+        }
 
-            ContentType.MultipartFormData -> {
-                val record = bodySchema.schema as? Schema.Record<I> ?: error("MultipartFormData requires a Record schema")
-                setBody(MultiPartFormDataContent(encodeMultipart(record, value)))
-            }
+        ContentType.MultipartFormData -> {
+            val record = bodySchema.schema() as? Schema.Record<I> ?: error("MultipartFormData requires a Record schema")
+            setBody(MultiPartFormDataContent(encodeMultipart(record, value)))
+        }
 
-            ContentType.FormUrlEncoded -> {
-                val record = bodySchema.schema as? Schema.Record<I> ?: error("FormUrlEncoded requires a Record schema")
-                setBody(FormDataContent(encodeFormUrlEncoded(record, value)))
-            }
+        ContentType.FormUrlEncoded -> {
+            val record = bodySchema.schema() as? Schema.Record<I> ?: error("FormUrlEncoded requires a Record schema")
+            setBody(FormDataContent(encodeFormUrlEncoded(record, value)))
+        }
 
-            is ContentType.Image -> {
-                header("Content-Type", bodySchema.contentType.mimeType)
-                setBody(value as ByteArray)
-            }
+        is ContentType.Image -> {
+            header("Content-Type", contentType.mimeType)
+            setBody(value as ByteArray)
+        }
 
-            ContentType.Avro -> {
-                header("Content-Type", bodySchema.contentType.mimeType)
-                setBody(value as ByteArray)
-            }
+        is ContentType.Encoded -> {
+            header("Content-Type", contentType.mimeType)
+            setBody(contentType.encode(bodySchema.schema(), value))
+        }
 
-            ContentType.EventStream -> {
-                error("EventStream is not supported as a request body content type")
-            }
+        ContentType.EventStream -> {
+            error("EventStream is not supported as a request body content type")
         }
     }
 }
@@ -525,14 +522,16 @@ private fun <E> decodeFailure(
 
 @Suppress("UNCHECKED_CAST")
 private fun <A> decodeBody(bodySchema: BodySchema<A>, bytes: ByteArray): A =
-    when (bodySchema) {
-        is BodySchema.WithMetadata -> decodeBody(bodySchema.schema, bytes)
-        is BodySchema.Single -> when (bodySchema.contentType) {
-            ContentType.Json -> bodySchema.schema.decodeFromJsonBytes(bytes).fold(
-                onValid = { it },
-                onInvalid = { errors -> error("Failed to decode JSON response: ${errors.joinToString { it.reason() }}") }
-            )
+    when (val contentType = bodySchema.contentType()) {
+        ContentType.Json -> bodySchema.schema().decodeFromJsonBytes(bytes).fold(
+            onValid = { it },
+            onInvalid = { errors -> error("Failed to decode JSON response: ${errors.joinToString { it.reason() }}") }
+        )
 
-            else -> bodySchema.schema.decodePrimitiveString(bytes.decodeToString()).getOrThrow()
-        }
+        is ContentType.Encoded -> contentType.decode(bodySchema.schema(), bytes).fold(
+            onValid = { it },
+            onInvalid = { errors -> error("Failed to decode ${contentType.mimeType} response: ${errors.joinToString()}") }
+        )
+
+        else -> bodySchema.schema().decodePrimitiveString(bytes.decodeToString()).getOrThrow()
     }

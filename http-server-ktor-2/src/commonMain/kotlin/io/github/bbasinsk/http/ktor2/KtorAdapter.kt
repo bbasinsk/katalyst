@@ -134,26 +134,20 @@ private fun HttpMethod.toKtorMethod(): io.ktor.http.HttpMethod =
 
 @Suppress("UNCHECKED_CAST")
 private suspend fun <A> ApplicationCall.receiveRequest(request: BodySchema<A>): Validation<SchemaError, A> =
-    when (request) {
-        is BodySchema.WithMetadata -> receiveRequest(request.schema)
-        is BodySchema.Single -> when (request.contentType) {
-            ContentType.Json -> receiveJson(request.schema()).mapInvalid { SchemaError(it.reason()) }
-            ContentType.FormUrlEncoded -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
-                SchemaError("FormUrlEncoded must be Schema.Record, found ${request.schema()::class.simpleName}")
-            }.andThen {
-                receiveFormUrlEncoded(it)
-            }
-            ContentType.Plain -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
-                SchemaError(it.message ?: "Error decoding")
-            }
-            ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
-                SchemaError(it.message ?: "Error decoding")
-            }
-            is ContentType.Image -> Validation.valid(receive<ByteArray>()) as Validation<SchemaError, A>
-            ContentType.Avro -> TODO("Avro not supported in Ktor 2 adapter")
-            ContentType.MultipartFormData -> TODO("MultipartFormData not supported in Ktor 2 adapter")
-            ContentType.EventStream -> TODO("EventStream not supported in Ktor 2 adapter")
+    when (val contentType = request.contentType()) {
+        ContentType.Json -> receiveJson(request.schema()).mapInvalid { SchemaError(it.reason()) }
+        ContentType.FormUrlEncoded -> Validation.requireNotNull(request.schema() as? Schema.Record<A>) {
+            SchemaError("FormUrlEncoded must be Schema.Record, found ${request.schema()::class.simpleName}")
+        }.andThen {
+            receiveFormUrlEncoded(it)
         }
+        ContentType.Plain, ContentType.Html -> Validation.fromResult(request.schema().decodePrimitiveString(receiveText())) {
+            SchemaError(it.message ?: "Error decoding")
+        }
+        is ContentType.Image -> Validation.valid(receive<ByteArray>()) as Validation<SchemaError, A>
+        is ContentType.Encoded -> TODO("${contentType.mimeType} not supported in Ktor 2 adapter")
+        ContentType.MultipartFormData -> TODO("MultipartFormData not supported in Ktor 2 adapter")
+        ContentType.EventStream -> TODO("EventStream not supported in Ktor 2 adapter")
     }
 
 @Suppress("UNCHECKED_CAST")
