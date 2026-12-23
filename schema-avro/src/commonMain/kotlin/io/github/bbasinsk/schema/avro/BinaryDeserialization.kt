@@ -41,14 +41,12 @@ sealed interface DeserializationError {
 
 /** Reads the plain Avro binary that [BinarySerialization] writes. */
 object BinaryDeserialization {
-    private val decoderFactory: DecoderFactory = DecoderFactory.get()
-
     /** Reads [bytes] written with [writerSchema]. Bytes left over after the value make it invalid. */
     fun <A> Schema<A>.deserialize(
         bytes: ByteArray,
         writerSchema: AvroSchema = toAvroSchema()
     ): Validation<DeserializationError, A> {
-        val decoder = decoderFactory.binaryDecoder(bytes, null)
+        val decoder = DecoderFactory.get().binaryDecoder(bytes, null)
         return Validation
             .runCatching {
                 GenericDatumReader<Any?>(writerSchema, toAvroSchema()).read(null, decoder)
@@ -64,7 +62,7 @@ object BinaryDeserialization {
     * Input is GenericData.Record, GenericData.Array, GenericData.EnumSymbol, Map, ByteBuffer, primitive (String, Int, etc), or null
     */
     @Suppress("UNCHECKED_CAST") // Due to type erasure
-    internal fun <A> Schema<A>.decode(input: Any?): Validation<DeserializationError, A> =
+    private fun <A> Schema<A>.decode(input: Any?): Validation<DeserializationError, A> =
         when (this) {
             is Schema.Empty ->
                 valid(null as A)
@@ -98,11 +96,9 @@ object BinaryDeserialization {
 
             is Schema.Transform<A, *> ->
                 this.schema.decode(input).andThen { b ->
-                    (this as Schema.Transform<A, Any?>).decode(b).fold({ decoded ->
-                        valid(decoded)
-                    }, { error ->
-                        invalid(DeserializationError.InvalidField(error.message ?: "unable to transform"))
-                    })
+                    Validation.fromResult(unsafeDecode(b)) {
+                        DeserializationError.InvalidField(it.message ?: "unable to transform")
+                    }
                 }
 
             is Schema.Primitive ->

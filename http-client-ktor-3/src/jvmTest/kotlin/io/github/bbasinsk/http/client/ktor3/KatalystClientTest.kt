@@ -22,8 +22,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.server.application.ApplicationCallPipeline
-import io.ktor.server.application.call
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.testing.*
 import kotlinx.coroutines.CancellationException
@@ -99,12 +97,13 @@ class KatalystClientTest {
         val api = Http.post { Root / "users" }
             .input { avro { userSchema.optional() } }
             .output { status(Created) { avro { userSchema.optional() } } }
-        val requestTypes = mutableListOf<String?>()
 
         application {
-            intercept(ApplicationCallPipeline.Monitoring) { requestTypes += call.request.headers[HttpHeaders.ContentType] }
             endpoints {
-                handle(api) { request -> success(request.input) }
+                handle(api) { request ->
+                    assertEquals("avro/binary", request.context.request.headers[HttpHeaders.ContentType])
+                    success(request.input)
+                }
             }
         }
 
@@ -116,7 +115,6 @@ class KatalystClientTest {
             assertIs<HttpResult.Success<User?>>(result)
             assertEquals(input, result.value)
         }
-        assertEquals(listOf<String?>("avro/binary", "avro/binary"), requestTypes)
     }
 
     @Test
