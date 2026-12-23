@@ -67,7 +67,7 @@ object BinaryDeserialization {
             is Schema.Empty ->
                 valid(null as A)
 
-            // Unreachable via deserialize(): toAvroSchema() throws first. Kept for exhaustive `when`.
+            // Only the fallback of an OrElse gets here. For any other dynamic schema, toAvroSchema() throws first.
             is Schema.Dynamic ->
                 invalid(DeserializationError.InvalidField("Schema.Dynamic is not supported in Avro"))
 
