@@ -41,15 +41,9 @@ sealed interface Validation<out E, out A> {
          * Creates a Validation from a sequence of Validations, collecting all errors
          */
         fun <E, A> sequence(validations: List<Validation<E, A>>): Validation<E, List<A>> {
-            val values = ArrayList<A>(validations.size)
-            val errors = mutableListOf<E>()
-            for (validation in validations) {
-                when (validation) {
-                    is Valid -> values.add(validation.value)
-                    is Invalid -> errors.addAll(validation.errors)
-                }
-            }
-            return if (values.size == validations.size) Valid(values) else Invalid(errors)
+            val invalids = validations.filterIsInstance<Invalid<E>>()
+            return if (invalids.isEmpty()) Valid(validations.filterIsInstance<Valid<A>>().map { it.value })
+            else Invalid(invalids.flatMap { it.errors })
         }
 
         /**
