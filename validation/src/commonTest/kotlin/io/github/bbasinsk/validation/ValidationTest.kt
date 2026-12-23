@@ -59,6 +59,19 @@ class ValidationTest {
     }
 
     @Test
+    fun `sequence of nothing is a valid empty list`() {
+        assertEquals(Valid(emptyList()), Validation.sequence(emptyList<Validation<String, Int>>()))
+    }
+
+    @Test
+    fun `sequence keeps every error in item order when valid items are mixed in`() {
+        assertEquals(
+            Invalid(listOf("a", "b", "c")),
+            Validation.sequence(listOf(valid(1), invalid("a", "b"), valid(2), invalid("c"), valid(3)))
+        )
+    }
+
+    @Test
     fun `build valid`() {
         assertEquals(
             Valid(3),

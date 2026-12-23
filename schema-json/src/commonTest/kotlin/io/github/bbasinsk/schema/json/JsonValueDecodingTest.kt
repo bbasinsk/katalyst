@@ -328,4 +328,17 @@ class JsonValueDecodingTest {
         val errors = (result as Validation.Invalid).errors
         assertEquals(2, errors.size)
     }
+
+    @Test
+    fun `list reports every invalid item in order with its path`() {
+        assertEquals(
+            Validation.Invalid(
+                listOf(
+                    InvalidJson.FieldError("Int", "true", listOf(Segment.Index(1))),
+                    InvalidJson.FieldError("Int", "\"x\"", listOf(Segment.Index(3)))
+                )
+            ),
+            Schema.list(Schema.int()).decodeFromJsonString("""[1, true, 2, "x", 3]""")
+        )
+    }
 }

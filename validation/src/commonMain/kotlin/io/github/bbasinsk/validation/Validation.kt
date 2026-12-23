@@ -40,16 +40,11 @@ sealed interface Validation<out E, out A> {
         /**
          * Creates a Validation from a sequence of Validations, collecting all errors
          */
-        fun <E, A> sequence(validations: List<Validation<E, A>>): Validation<E, List<A>> =
-            validations.fold(Valid(emptyList())) { acc, validation ->
-                when (acc) {
-                    is Invalid -> Invalid(validation.fold({ acc.errors }) { acc.errors + it })
-                    is Valid -> when (validation) {
-                        is Valid -> Valid(acc.value + validation.value)
-                        is Invalid -> Invalid(validation.errors)
-                    }
-                }
-            }
+        fun <E, A> sequence(validations: List<Validation<E, A>>): Validation<E, List<A>> {
+            val invalids = validations.filterIsInstance<Invalid<E>>()
+            return if (invalids.isEmpty()) Valid(validations.filterIsInstance<Valid<A>>().map { it.value })
+            else Invalid(invalids.flatMap { it.errors })
+        }
 
         /**
          * Composes many (Validation<A1>, Validation<A2>) => Validation<B> for any domain object
