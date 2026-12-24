@@ -1,3 +1,4 @@
+import org.gradle.api.attributes.plugin.GradlePluginApiVersion
 import org.gradle.plugin.devel.tasks.PluginUnderTestMetadata
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
@@ -7,6 +8,14 @@ plugins {
 
 val kotlinPluginUnderTestClasspath by configurations.creating {
     isCanBeConsumed = false
+    // Kotlin publishes a separate plugin variant per Gradle version, so ask for the one this build runs.
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(
+            GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE,
+            objects.named(GradleVersion.current().version)
+        )
+    }
 }
 
 dependencies {

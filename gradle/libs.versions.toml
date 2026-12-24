@@ -1,8 +1,8 @@
 [versions]
 agp = "9.0.0"
 jackson = "2.22.4"
-# KLIB consumers include mobile's Datadog-aligned Kotlin 2.2 build, so publish with its compiler.
-kotlin = "2.2.21"
+# Native and JS consumers need at least this Kotlin version. Check mobile and backend before raising it.
+kotlin = "2.5.0"
 ktor2="2.3.13"
 ktor3="3.3.3"
 kotlinx-coroutines = "1.9.0"
