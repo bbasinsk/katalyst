@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.12.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.11.0...katalyst-v0.12.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **http:** `avro/binary` HTTP bodies no longer start with a zero byte and a schema ID, so both sides must upgrade together. A null optional value is one zero byte instead of an empty body, and bytes left over after the value make a body invalid. In schema-avro, `serialize(schemaId, value)` is now `serializeMessage`, `deserialize(payload) { id -> schema }` is now `deserializeMessage`, and `deserializeIgnoringSchemaId` and `ByteAllocation` are removed.
+* **http:** `BodySchema.avro` and `ContentType.Avro` moved to the `io.github.bbasinsk:http-avro` module. Add it and import `io.github.bbasinsk.http.avro.avro`. If you call `schema-avro` directly, add that dependency too. Avro responses now have the declared content type `avro/binary` instead of `application/octet-stream`. The client now encodes Avro bodies itself, so pass it the typed value, not encoded bytes.
+
+### Features
+
+* **http:** make Avro opt-in and stop shipping example-only libraries ([#166](https://github.com/bbasinsk/katalyst/issues/166)) ([9344985](https://github.com/bbasinsk/katalyst/commit/93449855b3ef54e9953267916061287e4db4a315))
+* **http:** send HTTP Avro bodies as plain Avro ([#168](https://github.com/bbasinsk/katalyst/issues/168)) ([0119ff5](https://github.com/bbasinsk/katalyst/commit/0119ff5c1bdd4ac1b41d7c86e7a03c9d485cfddd))
+
+
+### Bug Fixes
+
+* **validation:** decode long lists in linear time ([#169](https://github.com/bbasinsk/katalyst/issues/169)) ([b525f12](https://github.com/bbasinsk/katalyst/commit/b525f12586091b5640eaf1c47a4f9ec929f68dbc))
+
 ## [0.11.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.10.0...katalyst-v0.11.0) (2026-12-20)
 
 
