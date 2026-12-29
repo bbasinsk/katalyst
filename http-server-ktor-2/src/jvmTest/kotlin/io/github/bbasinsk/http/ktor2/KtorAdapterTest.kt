@@ -2,6 +2,7 @@ package io.github.bbasinsk.http.ktor2
 
 import io.github.bbasinsk.http.Http
 import io.github.bbasinsk.http.header
+import io.github.bbasinsk.http.openapi.Info
 import io.github.bbasinsk.http.query
 import io.github.bbasinsk.schema.Schema
 import io.ktor.client.request.get
@@ -156,5 +157,21 @@ class KtorAdapterTest {
         val error = Json.parseToJsonElement(missing.bodyAsText()).jsonArray.single().jsonObject
         assertEquals("Header", error.getValue("source").jsonPrimitive.content)
         assertEquals("Content-Location", error.getValue("name").jsonPrimitive.content)
+    }
+
+    @Test
+    fun openApiSpecIsServedWithoutContentNegotiation() = testApplication {
+        application {
+            endpoints {
+                openApi(info = Info(title = "Docs", version = "1.0.0"))
+                handle(Http.get { Root / "recipe" }.output { status(Ok) { plain { string() } } }) { success("soup") }
+            }
+        }
+
+        val spec = client.get("/openapi.json")
+        assertEquals(HttpStatusCode.OK, spec.status)
+        assertEquals(ContentType.Application.Json, spec.contentType()?.withoutParameters())
+        assertContains(Json.parseToJsonElement(spec.bodyAsText()).jsonObject.getValue("paths").jsonObject, "/recipe")
+        assertContains(client.get("/redoc").bodyAsText(), "spec-url='/openapi.json'")
     }
 }

@@ -51,13 +51,13 @@ class OpenapiDocs(
         ).encodeToByteArray()
 
     /** Swagger UI HTML page pointing at [specPath]. */
-    fun swaggerHtml(): String = swaggerTemplate(specPath.htmlEscaped())
+    fun swaggerHtml(): String = swaggerHtml(specPath)
 
     /** ReDoc UI HTML page pointing at [specPath]. */
-    fun redocHtml(): String = redocTemplate(specPath.htmlEscaped())
+    fun redocHtml(): String = redocHtml(specPath)
 
     /** Stoplight Elements UI HTML page pointing at [specPath]. */
-    fun stoplightHtml(): String = stoplightTemplate(specPath.htmlEscaped())
+    fun stoplightHtml(): String = stoplightHtml(specPath)
 }
 
 /**
@@ -76,7 +76,8 @@ private fun String.htmlEscaped(): String = buildString(length) {
     }
 }
 
-private fun swaggerTemplate(specPath: String): String =
+/** Swagger UI HTML page pointing at [specPath]. */
+fun swaggerHtml(specPath: String): String =
     """
     <!DOCTYPE html>
     <html lang="en">
@@ -85,15 +86,15 @@ private fun swaggerTemplate(specPath: String): String =
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <meta name="description" content="SwaggerUI" />
       <title>SwaggerUI</title>
-      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist/swagger-ui.css" />
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" />
     </head>
     <body>
     <div id="swagger-ui"></div>
-    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist/swagger-ui-bundle.js" crossorigin></script>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" crossorigin></script>
     <script>
       window.onload = () => {
         window.ui = SwaggerUIBundle({
-          url: '$specPath',
+          url: '${specPath.htmlEscaped()}',
           dom_id: '#swagger-ui',
         });
       };
@@ -102,7 +103,8 @@ private fun swaggerTemplate(specPath: String): String =
     </html>
     """.trimIndent()
 
-private fun redocTemplate(specPath: String): String =
+/** ReDoc UI HTML page pointing at [specPath]. */
+fun redocHtml(specPath: String): String =
     """
     <!DOCTYPE html>
     <html>
@@ -118,13 +120,14 @@ private fun redocTemplate(specPath: String): String =
         </style>
     </head>
     <body>
-        <redoc spec-url='$specPath'></redoc>
-        <script src="https://cdn.jsdelivr.net/npm/redoc/bundles/redoc.standalone.js"> </script>
+        <redoc spec-url='${specPath.htmlEscaped()}' disable-telemetry="true"></redoc>
+        <script type="module" src="https://cdn.jsdelivr.net/npm/redoc@3.4.2/bundles/redoc.standalone.js"> </script>
     </body>
     </html>
     """.trimIndent()
 
-private fun stoplightTemplate(specPath: String): String =
+/** Stoplight Elements UI HTML page pointing at [specPath]. */
+fun stoplightHtml(specPath: String): String =
     """
     <!doctype html>
     <html lang="en">
@@ -132,12 +135,12 @@ private fun stoplightTemplate(specPath: String): String =
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
         <title>Stoplight Elements</title>
-        <script src="https://cdn.jsdelivr.net/npm/@stoplight/elements/web-components.min.js"></script>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stoplight/elements/styles.min.css">
+        <script src="https://cdn.jsdelivr.net/npm/@stoplight/elements@9.0.30/web-components.min.js"></script>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stoplight/elements@9.0.30/styles.min.css">
       </head>
       <body>
         <elements-api
-          apiDescriptionUrl="$specPath"
+          apiDescriptionUrl="${specPath.htmlEscaped()}"
           router="hash"
           layout="sidebar"
         />
