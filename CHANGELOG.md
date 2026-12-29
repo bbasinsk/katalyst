@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.12.0...katalyst-v0.12.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **http:** load docs page libraries at fixed versions ([#171](https://github.com/bbasinsk/katalyst/issues/171)) ([d755d9a](https://github.com/bbasinsk/katalyst/commit/d755d9a89e8da5d7e38c5fca9bf7a49c1435ee44))
+
 ## [0.12.0](https://github.com/bbasinsk/katalyst/compare/katalyst-v0.11.0...katalyst-v0.12.0) (2026-12-23)
 
 
