@@ -89,12 +89,12 @@ fun swaggerHtml(specPath: String): String =
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" />
     </head>
     <body>
-    <div id="swagger-ui"></div>
+    <div id="swagger-ui" data-spec-url="${specPath.htmlEscaped()}"></div>
     <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" crossorigin></script>
     <script>
       window.onload = () => {
         window.ui = SwaggerUIBundle({
-          url: '${specPath.htmlEscaped()}',
+          url: document.getElementById('swagger-ui').dataset.specUrl,
           dom_id: '#swagger-ui',
         });
       };
