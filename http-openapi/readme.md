@@ -189,3 +189,5 @@ Without `schemeName`, the two bearer endpoints would collide under the default `
 | `stoplightHtml(): String` | Stoplight Elements UI HTML pointing at `specPath`. |
 
 The three UI renderers interpolate `specPath` with HTML-escaping, so an exotic path segment cannot produce broken or injectable HTML.
+
+Each page loads its UI library from a CDN at an exact version, so a new library release cannot change or break the page. To upgrade one, change its version in `OpenapiDocs.kt` and check the page in a browser. Redoc's usage telemetry is turned off.
